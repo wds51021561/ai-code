@@ -16,6 +16,8 @@ export interface FilterableSelectOption {
   label: string
   description?: string
   keywords?: string
+  color?: string
+  mono?: boolean
 }
 
 interface FilterableSelectProps {
@@ -23,6 +25,7 @@ interface FilterableSelectProps {
   options: FilterableSelectOption[]
   onChange: (value: string) => void
   placeholder?: string
+  searchable?: boolean
   searchPlaceholder?: string
   emptyText?: string
   title?: string
@@ -57,6 +60,7 @@ export function FilterableSelect({
   options,
   onChange,
   placeholder = '请选择',
+  searchable = true,
   searchPlaceholder = '搜索...',
   emptyText = '没有匹配的选项',
   title,
@@ -82,14 +86,14 @@ export function FilterableSelect({
   const selectedLabel = selected?.label ?? (value ? value : '')
   const normalizedQuery = query.trim().toLowerCase()
   const filtered = useMemo(() => {
-    if (!normalizedQuery) return options
+    if (!searchable || !normalizedQuery) return options
     const terms = normalizedQuery.split(/\s+/)
     return options.filter((option) => {
       const haystack =
         `${option.label} ${option.value} ${option.description ?? ''} ${option.keywords ?? ''}`.toLowerCase()
       return terms.every((term) => haystack.includes(term))
     })
-  }, [options, normalizedQuery])
+  }, [options, normalizedQuery, searchable])
 
   const activeOptionIndex = filtered.length
     ? Math.min(activeIndex, filtered.length - 1)
@@ -135,7 +139,9 @@ export function FilterableSelect({
 
   useEffect(() => {
     if (!open) return
-    const focusTimer = window.setTimeout(() => searchRef.current?.focus(), 0)
+    const focusTimer = searchable
+      ? window.setTimeout(() => searchRef.current?.focus(), 0)
+      : undefined
     const onPointerDown = (event: PointerEvent): void => {
       const target = event.target as Node
       if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return
@@ -147,12 +153,12 @@ export function FilterableSelect({
     window.addEventListener('resize', onViewportChange)
     window.addEventListener('scroll', onViewportChange, true)
     return () => {
-      window.clearTimeout(focusTimer)
+      if (focusTimer !== undefined) window.clearTimeout(focusTimer)
       document.removeEventListener('pointerdown', onPointerDown, true)
       window.removeEventListener('resize', onViewportChange)
       window.removeEventListener('scroll', onViewportChange, true)
     }
-  }, [open, menuMinWidth])
+  }, [open, menuMinWidth, searchable])
 
   useEffect(() => {
     if (!open || activeOptionIndex < 0) return
@@ -166,18 +172,42 @@ export function FilterableSelect({
       closeMenu(true)
       return
     }
-    if (
-      event.key === 'ArrowDown' ||
-      event.key === 'ArrowUp' ||
-      event.key === 'Enter' ||
-      event.key === ' '
-    ) {
-      event.preventDefault()
-      if (open) {
-        searchRef.current?.focus()
-      } else {
+    const isNavigation = event.key === 'ArrowDown' || event.key === 'ArrowUp'
+    const isCommit = event.key === 'Enter' || event.key === ' '
+
+    if (!open) {
+      if (isNavigation || isCommit) {
+        event.preventDefault()
         openMenu()
       }
+      return
+    }
+
+    if (!searchable) {
+      if (isNavigation) {
+        event.preventDefault()
+        setActiveIndex(() =>
+          filtered.length
+            ? (Math.max(activeOptionIndex, 0) +
+                (event.key === 'ArrowDown' ? 1 : filtered.length - 1)) %
+              filtered.length
+            : 0
+        )
+        return
+      }
+      if (isCommit) {
+        event.preventDefault()
+        const option = filtered[activeOptionIndex]
+        if (option) choose(option)
+        return
+      }
+      if (event.key === 'Tab') closeMenu()
+      return
+    }
+
+    if (isNavigation || isCommit) {
+      event.preventDefault()
+      searchRef.current?.focus()
     }
   }
 
@@ -223,6 +253,11 @@ export function FilterableSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
+        aria-activedescendant={
+          open && !searchable && activeOptionIndex >= 0
+            ? `${menuId}-option-${activeOptionIndex}`
+            : undefined
+        }
         aria-label={ariaLabel}
         title={title}
         disabled={disabled}
@@ -240,7 +275,10 @@ export function FilterableSelect({
             {leading}
           </span>
         ) : null}
-        <span className={cn('min-w-0 flex-1 truncate', !selectedLabel && 'text-faint')}>
+        <span
+          className={cn('min-w-0 flex-1 truncate', !selectedLabel && 'text-faint')}
+          style={selected?.color ? { color: selected.color } : undefined}
+        >
           {selectedLabel || placeholder}
         </span>
         <ChevronDown
@@ -266,33 +304,35 @@ export function FilterableSelect({
                 ...(position.top !== undefined ? { top: position.top } : { bottom: position.bottom })
               }}
             >
-              <div className="border-b border-line p-1.5">
-                <div className="relative">
-                  <Search
-                    size={12}
-                    className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-faint"
-                  />
-                  <input
-                    ref={searchRef}
-                    value={query}
-                    onChange={(event) => {
-                      setQuery(event.target.value)
-                      setActiveIndex(0)
-                    }}
-                    onKeyDown={handleSearchKeyDown}
-                    placeholder={searchPlaceholder}
-                    aria-label={searchPlaceholder}
-                    aria-controls={menuId}
-                    aria-activedescendant={
-                      activeOptionIndex >= 0
-                        ? `${menuId}-option-${activeOptionIndex}`
-                        : undefined
-                    }
-                    spellCheck={false}
-                    className="h-8 w-full rounded-md border border-line bg-panel-2 pl-7 pr-2 text-[12px] text-ink outline-none transition placeholder:text-faint focus:border-accent/50 focus:ring-2 focus:ring-accent/10"
-                  />
+              {searchable ? (
+                <div className="border-b border-line p-1.5">
+                  <div className="relative">
+                    <Search
+                      size={12}
+                      className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-faint"
+                    />
+                    <input
+                      ref={searchRef}
+                      value={query}
+                      onChange={(event) => {
+                        setQuery(event.target.value)
+                        setActiveIndex(0)
+                      }}
+                      onKeyDown={handleSearchKeyDown}
+                      placeholder={searchPlaceholder}
+                      aria-label={searchPlaceholder}
+                      aria-controls={menuId}
+                      aria-activedescendant={
+                        activeOptionIndex >= 0
+                          ? `${menuId}-option-${activeOptionIndex}`
+                          : undefined
+                      }
+                      spellCheck={false}
+                      className="h-8 w-full rounded-md border border-line bg-panel-2 pl-7 pr-2 text-[12px] text-ink outline-none transition placeholder:text-faint focus:border-accent/50 focus:ring-2 focus:ring-accent/10"
+                    />
+                  </div>
                 </div>
-              </div>
+              ) : null}
               <div
                 id={menuId}
                 role="listbox"
@@ -322,8 +362,27 @@ export function FilterableSelect({
                             ? 'bg-elevated text-ink'
                             : 'text-muted hover:bg-panel-2 hover:text-ink'
                         )}
+                        style={
+                          option.color
+                            ? {
+                                color: option.color,
+                                ...(active
+                                  ? {
+                                      backgroundColor: `color-mix(in srgb, ${option.color} 14%, transparent)`
+                                    }
+                                  : {})
+                              }
+                            : undefined
+                        }
                       >
-                        <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                        <span
+                          className={cn(
+                            'min-w-0 flex-1 truncate',
+                            option.mono && 'font-mono font-semibold'
+                          )}
+                        >
+                          {option.label}
+                        </span>
                         {option.description ? (
                           <span className="max-w-[45%] shrink-0 truncate font-mono text-[10.5px] text-faint">
                             {option.description}
@@ -335,6 +394,7 @@ export function FilterableSelect({
                             'shrink-0 text-accent',
                             isSelected ? 'opacity-100' : 'opacity-0'
                           )}
+                          style={option.color ? { color: option.color } : undefined}
                         />
                       </button>
                     )

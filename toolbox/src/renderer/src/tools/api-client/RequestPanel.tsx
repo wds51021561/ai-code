@@ -175,20 +175,21 @@ export function RequestPanel({ sending, onSend, onCancel, onSave }: RequestPanel
   return (
     <div className="flex h-full min-h-0 flex-col bg-panel">
       <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2.5">
-        <select
+        <FilterableSelect
           value={draft.method}
-          onChange={(event) =>
-            updateDraft({ method: event.target.value as HttpMethod })
-          }
-          style={{ color: methodColorVar(draft.method) }}
-          className={cn(selectClass, 'w-[104px] shrink-0 font-mono text-[11px] font-bold')}
-        >
-          {methods.map((method) => (
-            <option key={method} value={method}>
-              {method}
-            </option>
-          ))}
-        </select>
+          onChange={(method) => updateDraft({ method: method as HttpMethod })}
+          options={methods.map((method) => ({
+            value: method,
+            label: method,
+            color: methodColorVar(method),
+            mono: true
+          }))}
+          searchable={false}
+          ariaLabel="请求方法"
+          title="请求方法"
+          menuMinWidth={132}
+          className="w-[104px] shrink-0 font-mono text-[11px] font-bold"
+        />
 
         <FilterableSelect
           value={selectedPrefix}
