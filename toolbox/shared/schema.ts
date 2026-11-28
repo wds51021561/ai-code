@@ -75,10 +75,27 @@ const historySchema = z.object({
   error: z.string().optional()
 })
 
-const savedSchema = z.object({
+const folderSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  parentId: z.string().nullable().default(null),
+  createdAt: z.number().default(0)
+})
+
+const exampleSchema = z.object({
   id: z.string(),
   name: z.string(),
   request: requestSchema,
+  createdAt: z.number(),
+  updatedAt: z.number()
+})
+
+const savedSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  folderId: z.string().nullable().default(null),
+  request: requestSchema,
+  examples: z.array(exampleSchema).default([]),
   updatedAt: z.number()
 })
 
@@ -90,6 +107,7 @@ export const workspaceSchema = z.object({
   globalVariables: z.array(variableSchema),
   headerTemplates: z.array(headerTemplateSchema).default([]),
   history: z.array(historySchema),
+  folders: z.array(folderSchema).default([]),
   saved: z.array(savedSchema),
   theme: z.enum(['dark', 'light'])
 })
@@ -143,6 +161,51 @@ function normalizeWorkspaceRelations(workspace: Workspace): Workspace {
     return request === entry.request ? entry : { ...entry, request }
   }
 
+  const folderIds = new Set<string>()
+  const folders: Workspace['folders'] = []
+  for (const folder of workspace.folders) {
+    if (folderIds.has(folder.id)) continue
+    folderIds.add(folder.id)
+    folders.push(folder)
+  }
+
+  const parentOf = new Map(
+    folders.map((folder) => [
+      folder.id,
+      folder.parentId && folderIds.has(folder.parentId) && folder.parentId !== folder.id
+        ? folder.parentId
+        : null
+    ])
+  )
+  const safeFolders = folders.map((folder) => {
+    const parentId = parentOf.get(folder.id) ?? null
+    let cursor = parentId
+    let guard = folderIds.size + 1
+    while (cursor && guard-- > 0) {
+      if (cursor === folder.id) return { ...folder, parentId: null }
+      cursor = parentOf.get(cursor) ?? null
+    }
+    if (guard <= 0) return { ...folder, parentId: null }
+    return parentId === folder.parentId ? folder : { ...folder, parentId }
+  })
+  const safeFolderIds = new Set(safeFolders.map((folder) => folder.id))
+
+  const saved = workspace.saved.map((entry) => {
+    const normalized = normalizeEntry(entry)
+    const exampleIds = new Set<string>()
+    const examples: Workspace['saved'][number]['examples'] = []
+    for (const example of normalized.examples) {
+      if (exampleIds.has(example.id)) continue
+      exampleIds.add(example.id)
+      examples.push({ ...example, request: normalizeRequest(example.request) })
+    }
+    const folderId =
+      normalized.folderId && safeFolderIds.has(normalized.folderId)
+        ? normalized.folderId
+        : null
+    return { ...normalized, folderId, examples }
+  })
+
   return {
     ...workspace,
     headerTemplates,
@@ -150,7 +213,8 @@ function normalizeWorkspaceRelations(workspace: Workspace): Workspace {
       ...workspace.draft,
       plugins: ordered
     }),
-    saved: workspace.saved.map(normalizeEntry),
+    folders: safeFolders,
+    saved,
     activeEnvId:
       workspace.activeEnvId === null ||
       workspace.environments.some((env) => env.id === workspace.activeEnvId)

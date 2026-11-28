@@ -147,6 +147,7 @@ export function createDefaultWorkspace(): Workspace {
     globalVariables: [],
     headerTemplates: [],
     history: [],
+    folders: [],
     saved: [],
     theme: 'dark'
   }

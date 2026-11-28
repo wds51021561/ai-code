@@ -1,7 +1,7 @@
 import { GripHorizontal } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { toast } from 'sonner'
-import type { RequestConfig, SendResult } from '@shared/types'
+import type { RequestConfig, RequestExample, SendResult } from '@shared/types'
 import { makeId } from '@shared/defaults'
 import { Sidebar } from '../../components/Sidebar'
 import { SaveRequestDialog } from '../../components/SaveRequestDialog'
@@ -21,6 +21,7 @@ export default function ApiClient() {
   const saveRequest = useAppStore((state) => state.saveRequest)
 
   const [currentSavedId, setCurrentSavedId] = useState<string | null>(null)
+  const [currentExampleId, setCurrentExampleId] = useState<string | null>(null)
   const [saveOpen, setSaveOpen] = useState(false)
   const [split, setSplit] = useState(52)
   const mainRef = useRef<HTMLDivElement>(null)
@@ -121,18 +122,32 @@ export default function ApiClient() {
     replaceDraft(request)
     clearResponse()
     setCurrentSavedId(savedId)
+    setCurrentExampleId(null)
+  }
+
+  const handleLoadExample = (
+    example: RequestExample,
+    _savedId: string,
+    exampleId: string
+  ): void => {
+    replaceDraft(example.request)
+    clearResponse()
+    setCurrentSavedId(null)
+    setCurrentExampleId(exampleId)
   }
 
   const handleNewRequest = (): void => {
     resetDraft()
     clearResponse()
     setCurrentSavedId(null)
+    setCurrentExampleId(null)
   }
 
-  const handleSave = (name: string): void => {
+  const handleSave = (name: string, folderId: string | null): void => {
     const updating = Boolean(currentSaved)
-    const id = saveRequest(name, currentSaved?.id)
+    const id = saveRequest(name, currentSaved?.id, folderId)
     setCurrentSavedId(id)
+    setCurrentExampleId(null)
     setSaveOpen(false)
     toast.success(updating ? '收藏已更新' : '请求已保存', {
       description: name
@@ -167,7 +182,9 @@ export default function ApiClient() {
     <div className="flex h-full min-h-0">
       <Sidebar
         activeSavedId={currentSavedId}
+        activeExampleId={currentExampleId}
         onLoadRequest={handleLoadRequest}
+        onLoadExample={handleLoadExample}
         onNewRequest={handleNewRequest}
       />
 
@@ -206,6 +223,8 @@ export default function ApiClient() {
       <SaveRequestDialog
         open={saveOpen}
         initialName={currentSaved?.name ?? suggestedRequestName(draft)}
+        initialFolderId={currentSaved?.folderId ?? null}
+        folders={workspace.folders}
         updating={Boolean(currentSaved)}
         onCancel={() => setSaveOpen(false)}
         onSave={handleSave}

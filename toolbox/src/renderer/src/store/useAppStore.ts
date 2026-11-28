@@ -10,6 +10,8 @@ import type {
   HeaderTemplate,
   HistoryEntry,
   RequestConfig,
+  RequestExample,
+  SavedFolder,
   SavedRequest,
   SendResult,
   ThemeMode,
@@ -17,6 +19,21 @@ import type {
   Workspace
 } from '@shared/types'
 import { cloneRequest } from '../lib/request'
+
+function collectFolderIds(folders: SavedFolder[], rootId: string): Set<string> {
+  const ids = new Set<string>([rootId])
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const folder of folders) {
+      if (folder.parentId && ids.has(folder.parentId) && !ids.has(folder.id)) {
+        ids.add(folder.id)
+        changed = true
+      }
+    }
+  }
+  return ids
+}
 
 interface AppState {
   workspace: Workspace
@@ -54,8 +71,20 @@ interface AppState {
   removeHistory: (id: string) => void
   clearHistory: () => void
 
-  saveRequest: (name: string, existingId?: string | null) => string
+  addFolder: (name?: string, parentId?: string | null) => string
+  renameFolder: (id: string, name: string) => void
+  deleteFolder: (id: string) => void
+  moveFolder: (id: string, parentId: string | null) => void
+  moveSaved: (id: string, folderId: string | null) => void
+
+  saveRequest: (
+    name: string,
+    existingId?: string | null,
+    folderId?: string | null
+  ) => string
   removeSaved: (id: string) => void
+  addExample: (savedId: string, name: string) => string | null
+  removeExample: (savedId: string, exampleId: string) => void
 
   beginRequest: (requestId: string) => void
   finishRequest: (requestId: string, result: SendResult) => boolean
@@ -189,7 +218,15 @@ export const useAppStore = create<AppState>((set, get) => ({
           draft: stripBinding(state.workspace.draft),
           saved: state.workspace.saved.map((saved) => {
             const request = stripBinding(saved.request)
-            return request === saved.request ? saved : { ...saved, request }
+            const examples = saved.examples.map((example) => {
+              const exampleRequest = stripBinding(example.request)
+              return exampleRequest === example.request
+                ? example
+                : { ...example, request: exampleRequest }
+            })
+            return request === saved.request && examples.every((item, index) => item === saved.examples[index])
+              ? saved
+              : { ...saved, request, examples }
           }),
           history: state.workspace.history.map((entry) => {
             const request = stripBinding(entry.request)
@@ -218,7 +255,80 @@ export const useAppStore = create<AppState>((set, get) => ({
       workspace: { ...state.workspace, history: [] }
     })),
 
-  saveRequest: (name, existingId) => {
+  addFolder: (name, parentId = null) => {
+    const workspace = get().workspace
+    const parentValid = !parentId || workspace.folders.some((folder) => folder.id === parentId)
+    const folder: SavedFolder = {
+      id: makeId('folder'),
+      name: name?.trim() || '新建文件夹',
+      parentId: parentValid ? parentId : null,
+      createdAt: Date.now()
+    }
+    set((state) => ({
+      workspace: { ...state.workspace, folders: [...state.workspace.folders, folder] }
+    }))
+    return folder.id
+  },
+  renameFolder: (id, name) => {
+    const trimmed = name.trim()
+    if (!trimmed) return
+    set((state) => ({
+      workspace: {
+        ...state.workspace,
+        folders: state.workspace.folders.map((folder) =>
+          folder.id === id ? { ...folder, name: trimmed } : folder
+        )
+      }
+    }))
+  },
+  deleteFolder: (id) =>
+    set((state) => {
+      const ids = collectFolderIds(state.workspace.folders, id)
+      return {
+        workspace: {
+          ...state.workspace,
+          folders: state.workspace.folders.filter((folder) => !ids.has(folder.id)),
+          saved: state.workspace.saved.filter(
+            (item) => !item.folderId || !ids.has(item.folderId)
+          )
+        }
+      }
+    }),
+  moveFolder: (id, parentId) =>
+    set((state) => {
+      const folders = state.workspace.folders
+      const target = folders.find((folder) => folder.id === id)
+      if (!target) return state
+      if (parentId) {
+        if (parentId === id || !folders.some((folder) => folder.id === parentId)) return state
+        if (collectFolderIds(folders, id).has(parentId)) return state
+      }
+      if (target.parentId === parentId) return state
+      return {
+        workspace: {
+          ...state.workspace,
+          folders: folders.map((folder) =>
+            folder.id === id ? { ...folder, parentId } : folder
+          )
+        }
+      }
+    }),
+  moveSaved: (id, folderId) =>
+    set((state) => {
+      if (folderId && !state.workspace.folders.some((folder) => folder.id === folderId)) {
+        return state
+      }
+      return {
+        workspace: {
+          ...state.workspace,
+          saved: state.workspace.saved.map((item) =>
+            item.id === id ? { ...item, folderId } : item
+          )
+        }
+      }
+    }),
+
+  saveRequest: (name, existingId, folderId) => {
     const trimmedName = name.trim()
     const now = Date.now()
     const draft = cloneRequest(get().workspace.draft)
@@ -229,13 +339,16 @@ export const useAppStore = create<AppState>((set, get) => ({
         const saved: SavedRequest = {
           ...existing,
           name: trimmedName || existing.name,
+          folderId: folderId === undefined ? existing.folderId : folderId,
           request: draft,
           updatedAt: now
         }
         set((state) => ({
           workspace: {
             ...state.workspace,
-            saved: [saved, ...state.workspace.saved.filter((item) => item.id !== existingId)]
+            saved: state.workspace.saved.map((item) =>
+              item.id === existingId ? saved : item
+            )
           }
         }))
         return existingId
@@ -245,11 +358,13 @@ export const useAppStore = create<AppState>((set, get) => ({
     const saved: SavedRequest = {
       id: makeId('saved'),
       name: trimmedName || '未命名请求',
+      folderId: folderId ?? null,
       request: draft,
+      examples: [],
       updatedAt: now
     }
     set((state) => ({
-      workspace: { ...state.workspace, saved: [saved, ...state.workspace.saved] }
+      workspace: { ...state.workspace, saved: [...state.workspace.saved, saved] }
     }))
     return saved.id
   },
@@ -258,6 +373,38 @@ export const useAppStore = create<AppState>((set, get) => ({
       workspace: {
         ...state.workspace,
         saved: state.workspace.saved.filter((item) => item.id !== id)
+      }
+    })),
+  addExample: (savedId, name) => {
+    const saved = get().workspace.saved.find((item) => item.id === savedId)
+    if (!saved) return null
+    const now = Date.now()
+    const example: RequestExample = {
+      id: makeId('example'),
+      name: name.trim() || `样例 ${saved.examples.length + 1}`,
+      request: cloneRequest(get().workspace.draft),
+      createdAt: now,
+      updatedAt: now
+    }
+    set((state) => ({
+      workspace: {
+        ...state.workspace,
+        saved: state.workspace.saved.map((item) =>
+          item.id === savedId ? { ...item, examples: [...item.examples, example] } : item
+        )
+      }
+    }))
+    return example.id
+  },
+  removeExample: (savedId, exampleId) =>
+    set((state) => ({
+      workspace: {
+        ...state.workspace,
+        saved: state.workspace.saved.map((item) =>
+          item.id === savedId
+            ? { ...item, examples: item.examples.filter((example) => example.id !== exampleId) }
+            : item
+        )
       }
     })),
 

@@ -86,10 +86,31 @@ export interface HistoryEntry {
   error?: string
 }
 
-export interface SavedRequest {
+/** 收藏目录，parentId 为 null 时位于根级，支持任意层级嵌套 */
+export interface SavedFolder {
+  id: string
+  name: string
+  parentId: string | null
+  createdAt: number
+}
+
+/** 收藏请求的请求样例（保存的请求快照） */
+export interface RequestExample {
   id: string
   name: string
   request: RequestConfig
+  createdAt: number
+  updatedAt: number
+}
+
+export interface SavedRequest {
+  id: string
+  name: string
+  /** 所属目录，null 表示根级 */
+  folderId: string | null
+  request: RequestConfig
+  /** 请求样例，加载后可在请求栏中复用 */
+  examples: RequestExample[]
   updatedAt: number
 }
 
@@ -101,6 +122,7 @@ export interface Workspace {
   globalVariables: Variable[]
   headerTemplates: HeaderTemplate[]
   history: HistoryEntry[]
+  folders: SavedFolder[]
   saved: SavedRequest[]
   theme: ThemeMode
 }

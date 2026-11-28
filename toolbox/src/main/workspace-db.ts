@@ -9,13 +9,15 @@ import type {
   HttpMethod,
   KeyValueItem,
   RequestConfig,
+  RequestExample,
   RequestPluginConfig,
+  SavedFolder,
   SavedRequest,
   Variable,
   Workspace
 } from '@shared/types'
 
-const SCHEMA_VERSION = 4
+const SCHEMA_VERSION = 5
 
 export class UnsupportedSchemaVersionError extends Error {
   constructor(version: number) {
@@ -110,11 +112,28 @@ const SCHEMA_STATEMENTS = [
     description TEXT,
     PRIMARY KEY (template_id, position)
   )`,
+  `CREATE TABLE IF NOT EXISTS saved_folders (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    parent_id TEXT,
+    position INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS saved_requests (
     id TEXT PRIMARY KEY,
     request_id TEXT NOT NULL UNIQUE REFERENCES requests(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
+    folder_id TEXT,
     position INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS request_examples (
+    id TEXT PRIMARY KEY,
+    saved_id TEXT NOT NULL REFERENCES saved_requests(id) ON DELETE CASCADE,
+    request_id TEXT NOT NULL UNIQUE REFERENCES requests(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS history_entries (
@@ -202,6 +221,52 @@ function initialize(db: DatabaseSync): void {
     db.exec('BEGIN IMMEDIATE')
     try {
       db.exec('ALTER TABLE variables ADD COLUMN is_service INTEGER NOT NULL DEFAULT 0')
+      db.exec('PRAGMA user_version = 4')
+      db.exec('COMMIT')
+    } catch (error) {
+      try {
+        db.exec('ROLLBACK')
+      } catch {
+        // SQLite may already have rolled back the transaction.
+      }
+      throw error
+    }
+    currentVersion = 4
+  }
+
+  if (currentVersion === 4) {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      db.exec(`CREATE TABLE IF NOT EXISTS saved_requests (
+        id TEXT PRIMARY KEY,
+        request_id TEXT NOT NULL UNIQUE REFERENCES requests(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        folder_id TEXT,
+        position INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`)
+      const savedColumns = db
+        .prepare('PRAGMA table_info(saved_requests)')
+        .all() as Array<Record<string, SQLOutputValue>>
+      if (!savedColumns.some((column) => String(column.name) === 'folder_id')) {
+        db.exec('ALTER TABLE saved_requests ADD COLUMN folder_id TEXT')
+      }
+      db.exec(`CREATE TABLE IF NOT EXISTS saved_folders (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        parent_id TEXT,
+        position INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      )`)
+      db.exec(`CREATE TABLE IF NOT EXISTS request_examples (
+        id TEXT PRIMARY KEY,
+        saved_id TEXT NOT NULL REFERENCES saved_requests(id) ON DELETE CASCADE,
+        request_id TEXT NOT NULL UNIQUE REFERENCES requests(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`)
       db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
       db.exec('COMMIT')
     } catch (error) {
@@ -286,17 +351,34 @@ export class WorkspaceStore {
         })
       )
 
-    const saved = this.db
-      .prepare('SELECT id, request_id, name, updated_at FROM saved_requests ORDER BY position')
+    const folders = this.db
+      .prepare('SELECT id, name, parent_id, created_at FROM saved_folders ORDER BY position')
       .all()
       .map(
-        (row): SavedRequest => ({
+        (row): SavedFolder => ({
           id: rowString(row, 'id'),
           name: rowString(row, 'name'),
-          updatedAt: Number(row.updated_at),
-          request: this.readRequest(rowString(row, 'request_id'))
+          parentId: row.parent_id === null ? null : String(row.parent_id),
+          createdAt: Number(row.created_at)
         })
       )
+
+    const saved = this.db
+      .prepare(
+        'SELECT id, request_id, name, folder_id, updated_at FROM saved_requests ORDER BY position'
+      )
+      .all()
+      .map((row): SavedRequest => {
+        const id = rowString(row, 'id')
+        return {
+          id,
+          name: rowString(row, 'name'),
+          folderId: row.folder_id === null ? null : String(row.folder_id),
+          updatedAt: Number(row.updated_at),
+          request: this.readRequest(rowString(row, 'request_id')),
+          examples: this.readExamples(id)
+        }
+      })
 
     const history = this.db
       .prepare('SELECT id, request_id, at, status, duration, error FROM history_entries ORDER BY position')
@@ -321,6 +403,7 @@ export class WorkspaceStore {
       globalVariables: this.readVariables('global', null),
       headerTemplates: this.readHeaderTemplates(),
       history,
+      folders,
       saved,
       theme: settings.theme === 'light' ? 'light' : 'dark'
     }
@@ -332,7 +415,9 @@ export class WorkspaceStore {
     try {
       for (const table of [
         'history_entries',
+        'request_examples',
         'saved_requests',
+        'saved_folders',
         'draft',
         'variables',
         'environments',
@@ -480,13 +565,50 @@ export class WorkspaceStore {
         })
       })
 
-      const insertSaved = db.prepare(
-        'INSERT INTO saved_requests (id, request_id, name, position, updated_at) VALUES (?, ?, ?, ?, ?)'
+      const insertFolder = db.prepare(
+        'INSERT INTO saved_folders (id, name, parent_id, position, created_at) VALUES (?, ?, ?, ?, ?)'
       )
+      workspace.folders.forEach((folder, position) => {
+        insertFolder.run(
+          folder.id,
+          folder.name,
+          folder.parentId,
+          position,
+          folder.createdAt
+        )
+      })
+
+      const insertSaved = db.prepare(
+        'INSERT INTO saved_requests (id, request_id, name, folder_id, position, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+      )
+      const insertExample = db.prepare(`
+        INSERT INTO request_examples (id, saved_id, request_id, name, position, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `)
       workspace.saved.forEach((saved, position) => {
         const requestId = `saved:${saved.id}`
         insertRequestTree(requestId, saved.request)
-        insertSaved.run(saved.id, requestId, saved.name, position, saved.updatedAt)
+        insertSaved.run(
+          saved.id,
+          requestId,
+          saved.name,
+          saved.folderId,
+          position,
+          saved.updatedAt
+        )
+        saved.examples.forEach((example, examplePosition) => {
+          const exampleRequestId = `example:${example.id}`
+          insertRequestTree(exampleRequestId, example.request)
+          insertExample.run(
+            example.id,
+            saved.id,
+            exampleRequestId,
+            example.name,
+            examplePosition,
+            example.createdAt,
+            example.updatedAt
+          )
+        })
       })
 
       const insertHistory = db.prepare(`
@@ -576,6 +698,23 @@ export class WorkspaceStore {
           headers
         }
       })
+  }
+
+  private readExamples(savedId: string): RequestExample[] {
+    return this.db
+      .prepare(
+        'SELECT id, name, request_id, created_at, updated_at FROM request_examples WHERE saved_id = ? ORDER BY position'
+      )
+      .all(savedId)
+      .map(
+        (row): RequestExample => ({
+          id: rowString(row, 'id'),
+          name: rowString(row, 'name'),
+          request: this.readRequest(rowString(row, 'request_id')),
+          createdAt: Number(row.created_at),
+          updatedAt: Number(row.updated_at)
+        })
+      )
   }
 
   private readRequest(id: string): RequestConfig {
