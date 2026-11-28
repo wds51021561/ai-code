@@ -31,7 +31,7 @@
 | 状态 | Zustand |
 | 校验 | Zod |
 | 请求引擎 | Node `undici`（主进程发送，无 CORS 限制） |
-| 存储 | SQLite（Electron `userData/toolbox.db`） |
+| 存储 | SQLite（程序同级 `data/toolbox.db`，开发模式为项目根目录 `data/toolbox.db`） |
 | 测试 | Vitest |
 
 ## 开发
@@ -66,6 +66,7 @@ npm run package    # 打包 Windows NSIS 安装包
 
 ```text
 toolbox/
+├─ data/                   # 运行时生成的数据库（自动创建，不纳入版本控制）
 ├─ resources/              # 应用图标等资源
 ├─ electron.vite.config.ts
 ├─ shared/                 # 前后端共享类型、默认值、Zod Schema、插件元数据
@@ -142,7 +143,7 @@ export interface RequestPlugin {
 
 ## 数据与安全
 
-- 所有工作区数据保存在 Electron `userData` 目录下的 SQLite 数据库 `toolbox.db`（WAL 模式，规范化多表结构）。工作区导入 / 导出仍使用 JSON 文件。
+- 所有工作区数据保存在 SQLite 数据库 `data/toolbox.db`（WAL 模式，规范化多表结构）：打包运行时位于可执行文件同级的 `data` 目录，开发模式下位于项目根目录的 `data` 目录。首次启动时若新位置没有数据库，会自动从旧的 Electron `userData/toolbox.db` 复制一份，原文件保留不删除。工作区导入 / 导出仍使用 JSON 文件。
 - 请求由主进程发送，仅允许 `http://` / `https://`。
 - 响应体最多读取 15 MB，超出部分会标记截断。
 - 渲染进程启用 `contextIsolation`、`sandbox`，关闭 `nodeIntegration`，并通过 CSP 限制资源。
