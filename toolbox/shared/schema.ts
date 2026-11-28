@@ -15,7 +15,8 @@ const variableSchema = z.object({
   enabled: z.boolean(),
   key: z.string(),
   value: z.string(),
-  secret: z.boolean()
+  secret: z.boolean(),
+  service: z.boolean().default(false)
 })
 
 const pluginSchema = z.object({
@@ -24,11 +25,19 @@ const pluginSchema = z.object({
   config: z.record(z.string(), z.unknown())
 })
 
+const headerTemplateSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  headers: z.array(keyValueSchema)
+})
+
 const requestSchema = z.object({
   method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']),
+  urlPrefix: z.string().default(''),
   url: z.string(),
   params: z.array(keyValueSchema),
   headers: z.array(keyValueSchema),
+  headerTemplateIds: z.array(z.string()).default([]),
   body: z.object({
     mode: z.enum(['none', 'json', 'text', 'form-urlencoded', 'form-data']),
     raw: z.string(),
@@ -79,12 +88,13 @@ export const workspaceSchema = z.object({
   environments: z.array(environmentSchema),
   activeEnvId: z.string().nullable(),
   globalVariables: z.array(variableSchema),
+  headerTemplates: z.array(headerTemplateSchema).default([]),
   history: z.array(historySchema),
   saved: z.array(savedSchema),
   theme: z.enum(['dark', 'light'])
 })
 
-function mergePlugins(workspace: Workspace): Workspace {
+function normalizeWorkspaceRelations(workspace: Workspace): Workspace {
   const existing = workspace.draft.plugins
   const seen = new Set<string>()
   const ordered: Workspace['draft']['plugins'] = []
@@ -105,18 +115,48 @@ function mergePlugins(workspace: Workspace): Workspace {
     })
   }
 
+  const headerTemplates: Workspace['headerTemplates'] = []
+  const templateIds = new Set<string>()
+  for (const template of workspace.headerTemplates) {
+    if (templateIds.has(template.id)) continue
+    templateIds.add(template.id)
+    headerTemplates.push(template)
+  }
+
+  const normalizeRequest = (request: Workspace['draft']): Workspace['draft'] => {
+    const current = request.headerTemplateIds ?? []
+    const next: string[] = []
+    const seenIds = new Set<string>()
+    for (const id of current) {
+      if (seenIds.has(id) || !templateIds.has(id)) continue
+      seenIds.add(id)
+      next.push(id)
+    }
+    if (next.length === current.length && next.every((id, index) => id === current[index])) {
+      return request
+    }
+    return { ...request, headerTemplateIds: next }
+  }
+
+  const normalizeEntry = <T extends { request: Workspace['draft'] }>(entry: T): T => {
+    const request = normalizeRequest(entry.request)
+    return request === entry.request ? entry : { ...entry, request }
+  }
+
   return {
     ...workspace,
-    draft: {
+    headerTemplates,
+    draft: normalizeRequest({
       ...workspace.draft,
       plugins: ordered
-    },
+    }),
+    saved: workspace.saved.map(normalizeEntry),
     activeEnvId:
       workspace.activeEnvId === null ||
       workspace.environments.some((env) => env.id === workspace.activeEnvId)
         ? workspace.activeEnvId
         : (workspace.environments[0]?.id ?? null),
-    history: workspace.history.slice(0, 100)
+    history: workspace.history.slice(0, 100).map(normalizeEntry)
   }
 }
 
@@ -125,5 +165,5 @@ export function normalizeWorkspace(value: unknown): Workspace | null {
   if (!parsed.success) {
     return null
   }
-  return mergePlugins(parsed.data as Workspace)
+  return normalizeWorkspaceRelations(parsed.data as Workspace)
 }

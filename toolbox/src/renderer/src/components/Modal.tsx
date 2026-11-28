@@ -34,6 +34,11 @@ export function Modal({
 }: ModalProps) {
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
 
   useEffect(() => {
     if (!open) return
@@ -41,7 +46,7 @@ export function Modal({
       if (event.key !== 'Escape') return
       const dialogs = Array.from(document.querySelectorAll('[role="dialog"]'))
       if (dialogs.at(-1) !== panelRef.current) return
-      onClose()
+      onCloseRef.current()
     }
     window.addEventListener('keydown', onKeyDown)
     const timer = window.setTimeout(() => panelRef.current?.focus(), 20)
@@ -49,7 +54,7 @@ export function Modal({
       window.removeEventListener('keydown', onKeyDown)
       window.clearTimeout(timer)
     }
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
 

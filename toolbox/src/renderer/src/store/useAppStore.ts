@@ -1,7 +1,13 @@
 import { create } from 'zustand'
-import { createDefaultWorkspace, createEmptyRequest, makeId } from '@shared/defaults'
+import {
+  createDefaultWorkspace,
+  createEmptyHeaderTemplate,
+  createEmptyRequest,
+  makeId
+} from '@shared/defaults'
 import type {
   Environment,
+  HeaderTemplate,
   HistoryEntry,
   RequestConfig,
   SavedRequest,
@@ -19,12 +25,14 @@ interface AppState {
   sending: boolean
   activeRequestId: string | null
   envManagerOpen: boolean
+  headerTemplateManagerOpen: boolean
 
   hydrate: (workspace: Workspace) => void
   replaceWorkspace: (workspace: Workspace) => void
   setTheme: (theme: ThemeMode) => void
   setActiveEnv: (environmentId: string | null) => void
   setEnvManagerOpen: (open: boolean) => void
+  setHeaderTemplateManagerOpen: (open: boolean) => void
 
   updateDraft: (patch: Partial<RequestConfig>) => void
   replaceDraft: (draft: RequestConfig) => void
@@ -34,6 +42,13 @@ interface AppState {
   updateEnvironment: (id: string, patch: Partial<Pick<Environment, 'name' | 'variables'>>) => void
   deleteEnvironment: (id: string) => void
   setGlobalVariables: (variables: Variable[]) => void
+
+  addHeaderTemplate: () => string
+  updateHeaderTemplate: (
+    id: string,
+    patch: Partial<Pick<HeaderTemplate, 'name' | 'headers'>>
+  ) => void
+  deleteHeaderTemplate: (id: string) => void
 
   addHistory: (entry: HistoryEntry) => void
   removeHistory: (id: string) => void
@@ -55,6 +70,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   sending: false,
   activeRequestId: null,
   envManagerOpen: false,
+  headerTemplateManagerOpen: false,
 
   hydrate: (workspace) => set({ workspace, hydrated: true }),
   replaceWorkspace: (workspace) =>
@@ -73,6 +89,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       workspace: { ...state.workspace, activeEnvId: environmentId }
     })),
   setEnvManagerOpen: (open) => set({ envManagerOpen: open }),
+  setHeaderTemplateManagerOpen: (open) => set({ headerTemplateManagerOpen: open }),
 
   updateDraft: (patch) =>
     set((state) => ({
@@ -132,6 +149,55 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((state) => ({
       workspace: { ...state.workspace, globalVariables: variables }
     })),
+
+  addHeaderTemplate: () => {
+    const template = createEmptyHeaderTemplate(
+      `请求头模板 ${get().workspace.headerTemplates.length + 1}`
+    )
+    set((state) => ({
+      workspace: {
+        ...state.workspace,
+        headerTemplates: [...state.workspace.headerTemplates, template]
+      }
+    }))
+    return template.id
+  },
+  updateHeaderTemplate: (id, patch) =>
+    set((state) => ({
+      workspace: {
+        ...state.workspace,
+        headerTemplates: state.workspace.headerTemplates.map((template) =>
+          template.id === id ? { ...template, ...patch } : template
+        )
+      }
+    })),
+  deleteHeaderTemplate: (id) =>
+    set((state) => {
+      const stripBinding = (request: RequestConfig): RequestConfig =>
+        request.headerTemplateIds.includes(id)
+          ? {
+              ...request,
+              headerTemplateIds: request.headerTemplateIds.filter((item) => item !== id)
+            }
+          : request
+      return {
+        workspace: {
+          ...state.workspace,
+          headerTemplates: state.workspace.headerTemplates.filter(
+            (template) => template.id !== id
+          ),
+          draft: stripBinding(state.workspace.draft),
+          saved: state.workspace.saved.map((saved) => {
+            const request = stripBinding(saved.request)
+            return request === saved.request ? saved : { ...saved, request }
+          }),
+          history: state.workspace.history.map((entry) => {
+            const request = stripBinding(entry.request)
+            return request === entry.request ? entry : { ...entry, request }
+          })
+        }
+      }
+    }),
 
   addHistory: (entry) =>
     set((state) => ({

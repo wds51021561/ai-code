@@ -1,5 +1,6 @@
 import type { HttpMethod, KeyValueItem, RequestConfig, Workspace } from '@shared/types'
 import { makeId } from '@shared/defaults'
+import { joinUrlPrefix } from '@shared/url'
 
 export function cn(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ')
@@ -66,7 +67,9 @@ export function prettyJson(raw: string): { text: string; isJson: boolean } {
 }
 
 export function requestDisplayUrl(request: RequestConfig): string {
-  return request.url || '未填写 URL'
+  const prefix = request.urlPrefix?.trim()
+  const url = prefix ? joinUrlPrefix(`{{${prefix}}}`, request.url) : request.url
+  return url || '未填写 URL'
 }
 
 export function suggestedRequestName(request: RequestConfig): string {

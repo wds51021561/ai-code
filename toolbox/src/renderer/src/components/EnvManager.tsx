@@ -108,7 +108,7 @@ export function EnvManager() {
         open={open}
         onClose={() => setOpen(false)}
         title="环境与变量"
-        description="环境变量和全局变量可用于 URL、请求头、请求体、认证信息与插件配置。同名时环境变量优先。"
+        description="环境变量和全局变量可用于 URL、请求头、请求体、认证信息与插件配置；标记为「服务」的变量仅用于请求路径前缀。同名时环境变量优先。"
         width="xl"
         noPadding
         footer={
@@ -241,7 +241,9 @@ export function EnvManager() {
                       )}
                     </div>
                     <p className="mt-1 text-[11.5px] leading-5 text-muted">
-                      共 {selectedEnvironment.variables.length} 个变量，支持在请求中使用{' '}
+                      共 {selectedEnvironment.variables.length} 个变量，
+                      {selectedEnvironment.variables.filter((variable) => variable.service).length}{' '}
+                      个服务，支持在请求中使用{' '}
                       <code className="rounded bg-panel-2 px-1 font-mono text-[10.5px] text-accent">
                         {'{{变量名}}'}
                       </code>
@@ -278,7 +280,7 @@ export function EnvManager() {
             </div>
 
             <div className="border-t border-line px-5 py-2.5 text-[10.5px] text-faint">
-              变量按“全局 → 环境”顺序合并；值为空或未启用的变量会被忽略。
+              变量按“全局 → 环境”顺序合并；值为空或未启用的变量会被忽略。标记为「服务」的变量只会出现在请求路径前缀的下拉中。
             </div>
           </section>
         </div>
@@ -296,7 +298,7 @@ export function EnvManager() {
       <ConfirmDialog
         open={Boolean(pendingImport)}
         title="导入工作区"
-        message="导入会覆盖当前的全部环境、全局变量、请求草稿、历史记录和收藏。建议先导出备份。确定继续吗？"
+        message="导入会覆盖当前的全部环境、全局变量、请求头模板、请求草稿、历史记录和收藏。建议先导出备份。确定继续吗？"
         confirmLabel="导入并覆盖"
         onCancel={() => setPendingImport(null)}
         onConfirm={confirmImport}

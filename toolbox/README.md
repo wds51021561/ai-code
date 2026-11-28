@@ -5,10 +5,13 @@
 ## 功能
 
 - GET / POST / PUT / PATCH / DELETE / HEAD / OPTIONS
+- 服务前缀：在请求方式后选择「服务」变量作为基础地址，下拉只汇总所有环境中标记为服务的变量，发送时按当前环境取值
+- 服务变量：环境变量可标记为「服务」，只出现在请求路径前缀的下拉中
 - Query、Headers 表格编辑，URL 查询参数自动拆分
 - Body：none / JSON / Text / form-urlencoded / form-data（文本字段）
 - Auth：Bearer / Basic / API Key（Header 或 Query）
 - 环境变量与全局变量，`{{变量名}}` 插值，敏感值遮罩
+- 请求头模板：配置页维护多组可复用请求头，请求页可绑定多个模板，发送时按当前环境解析变量
 - 请求历史、收藏、请求草稿自动保存
 - 响应状态、耗时、大小、Headers、JSON 高亮、原始响应
 - 请求详情：实际 URL、最终请求头、请求体、插件执行日志
@@ -28,7 +31,7 @@
 | 状态 | Zustand |
 | 校验 | Zod |
 | 请求引擎 | Node `undici`（主进程发送，无 CORS 限制） |
-| 存储 | Electron `userData/workspace.json` |
+| 存储 | SQLite（Electron `userData/toolbox.db`） |
 | 测试 | Vitest |
 
 ## 开发
@@ -69,7 +72,8 @@ toolbox/
 ├─ src/
 │  ├─ main/                # Electron 主进程
 │  │  ├─ index.ts          # 窗口、IPC、生命周期
-│  │  ├─ storage.ts        # 工作区读写、导入导出
+│  │  ├─ storage.ts        # 数据库生命周期、导入导出
+│  │  ├─ workspace-db.ts   # SQLite 工作区读写
 │  │  └─ request/
 │  │     ├─ pipeline.ts    # 变量解析 → 认证 → 插件 → 发送 → 响应处理
 │  │     ├─ plugins.ts     # HMAC / AES 插件实现
@@ -138,7 +142,7 @@ export interface RequestPlugin {
 
 ## 数据与安全
 
-- 所有工作区数据保存在 Electron `userData` 目录下的 `workspace.json`。
+- 所有工作区数据保存在 Electron `userData` 目录下的 SQLite 数据库 `toolbox.db`（WAL 模式，规范化多表结构）。工作区导入 / 导出仍使用 JSON 文件。
 - 请求由主进程发送，仅允许 `http://` / `https://`。
 - 响应体最多读取 15 MB，超出部分会标记截断。
 - 渲染进程启用 `contextIsolation`、`sandbox`，关闭 `nodeIntegration`，并通过 CSP 限制资源。

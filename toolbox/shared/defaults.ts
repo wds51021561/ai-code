@@ -3,6 +3,7 @@ import type {
   AuthConfig,
   BodyConfig,
   Environment,
+  HeaderTemplate,
   KeyValueItem,
   RequestConfig,
   RequestPluginConfig,
@@ -30,7 +31,16 @@ export function createEmptyVariable(): Variable {
     enabled: true,
     key: '',
     value: '',
-    secret: false
+    secret: false,
+    service: false
+  }
+}
+
+export function createEmptyHeaderTemplate(name = ''): HeaderTemplate {
+  return {
+    id: makeId('htpl'),
+    name,
+    headers: [createEmptyKeyValue()]
   }
 }
 
@@ -73,9 +83,11 @@ export function createDefaultPlugins(): RequestPluginConfig[] {
 export function createEmptyRequest(patch: Partial<RequestConfig> = {}): RequestConfig {
   return {
     method: 'GET',
+    urlPrefix: '',
     url: '',
     params: [createEmptyKeyValue()],
     headers: [createEmptyKeyValue()],
+    headerTemplateIds: [],
     body: createDefaultBody(),
     auth: createDefaultAuth(),
     plugins: createDefaultPlugins(),
@@ -94,28 +106,32 @@ export function createDefaultWorkspace(): Workspace {
         enabled: true,
         key: 'baseUrl',
         value: 'https://jsonplaceholder.typicode.com',
-        secret: false
+        secret: false,
+        service: true
       },
       {
         id: makeId('var'),
         enabled: true,
         key: 'apiToken',
         value: 'demo-token',
-        secret: true
+        secret: true,
+        service: false
       },
       {
         id: makeId('var'),
         enabled: true,
         key: 'signSecret',
         value: 'demo-sign-secret',
-        secret: true
+        secret: true,
+        service: false
       },
       {
         id: makeId('var'),
         enabled: true,
         key: 'cryptoKey',
         value: 'demo-crypto-key',
-        secret: true
+        secret: true,
+        service: false
       }
     ]
   }
@@ -123,11 +139,13 @@ export function createDefaultWorkspace(): Workspace {
   return {
     version: 1,
     draft: createEmptyRequest({
-      url: '{{baseUrl}}/todos/1'
+      urlPrefix: 'baseUrl',
+      url: '/todos/1'
     }),
     environments: [environment],
     activeEnvId: environment.id,
     globalVariables: [],
+    headerTemplates: [],
     history: [],
     saved: [],
     theme: 'dark'

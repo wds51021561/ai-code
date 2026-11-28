@@ -34,6 +34,9 @@ export default function ApiClient() {
 
     const request = cloneRequest(state.workspace.draft)
     const variables = resolveVariables(state.workspace)
+    const headerTemplates = state.workspace.headerTemplates.filter((template) =>
+      request.headerTemplateIds.includes(template.id)
+    )
     const requestId = makeId('req')
     const startedAt = performance.now()
     state.beginRequest(requestId)
@@ -42,7 +45,8 @@ export default function ApiClient() {
       const result = await window.toolbox.request.send({
         requestId,
         request,
-        variables
+        variables,
+        headerTemplates
       })
       const accepted = useAppStore.getState().finishRequest(requestId, result)
       if (!accepted) return

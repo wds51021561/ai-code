@@ -89,7 +89,11 @@ export function Sidebar({ activeSavedId, onLoadRequest, onNewRequest }: SidebarP
                     <button
                       type="button"
                       onClick={() => onLoadRequest(entry.request, null)}
-                      title={entry.error ? `${entry.request.url}\n${entry.error}` : entry.request.url}
+                      title={
+                        entry.error
+                          ? `${requestDisplayUrl(entry.request)}\n${entry.error}`
+                          : requestDisplayUrl(entry.request)
+                      }
                       className="w-full rounded-lg border border-transparent px-2 py-2 pr-7 text-left outline-none transition hover:border-line hover:bg-panel-2 focus-visible:border-accent/40 focus-visible:bg-panel-2"
                     >
                       <div className="flex min-w-0 items-center gap-2">
@@ -140,7 +144,7 @@ export function Sidebar({ activeSavedId, onLoadRequest, onNewRequest }: SidebarP
                 <button
                   type="button"
                   onClick={() => onLoadRequest(item.request, item.id)}
-                  title={item.request.url}
+                  title={requestDisplayUrl(item.request)}
                   className={cn(
                     'w-full rounded-lg border px-2 py-2 pr-7 text-left outline-none transition',
                     item.id === activeSavedId

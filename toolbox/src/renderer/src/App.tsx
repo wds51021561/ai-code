@@ -1,10 +1,12 @@
-import { ChevronDown, Globe2, Loader2, Moon, SlidersHorizontal, Sun, Wrench } from 'lucide-react'
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { Globe2, Loader2, Moon, SlidersHorizontal, Sun, Wrench } from 'lucide-react'
+import { Suspense, useEffect, useState } from 'react'
 import { Toaster } from 'sonner'
 import { createDefaultWorkspace } from '@shared/defaults'
 import { normalizeWorkspace } from '@shared/schema'
 import { EnvManager } from './components/EnvManager'
-import { Button, selectClass } from './components/Button'
+import { HeaderTemplateManager } from './components/HeaderTemplateManager'
+import { Button } from './components/Button'
+import { FilterableSelect } from './components/FilterableSelect'
 import { cn } from './lib/utils'
 import { useAppStore } from './store/useAppStore'
 import { TOOLS } from './tools/registry'
@@ -16,11 +18,8 @@ export default function App() {
   const setEnvManagerOpen = useAppStore((state) => state.setEnvManagerOpen)
   const setTheme = useAppStore((state) => state.setTheme)
   const [activeToolId, setActiveToolId] = useState(TOOLS[0].id)
-  const startedLoad = useRef(false)
 
   useEffect(() => {
-    if (startedLoad.current) return
-    startedLoad.current = true
     let active = true
     window.toolbox.storage
       .load()
@@ -127,32 +126,25 @@ export default function App() {
         </nav>
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          <div className="relative">
-            <Globe2
-              size={13}
-              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-faint"
-            />
-            <select
-              value={workspace.activeEnvId ?? ''}
-              onChange={(event) => setActiveEnv(event.target.value || null)}
-              title={activeEnvironment ? `当前环境：${activeEnvironment.name}` : '未使用环境'}
-              className={cn(
-                selectClass,
-                'h-8 w-[172px] appearance-none pl-7 pr-7 text-[11.5px]'
-              )}
-            >
-              <option value="">不使用环境</option>
-              {workspace.environments.map((environment) => (
-                <option key={environment.id} value={environment.id}>
-                  {environment.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              size={12}
-              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-faint"
-            />
-          </div>
+          <FilterableSelect
+            value={workspace.activeEnvId ?? ''}
+            onChange={(next) => setActiveEnv(next || null)}
+            options={[
+              { value: '', label: '不使用环境' },
+              ...workspace.environments.map((environment) => ({
+                value: environment.id,
+                label: environment.name || '未命名环境'
+              }))
+            ]}
+            leading={<Globe2 size={13} />}
+            size="sm"
+            className="w-[172px] text-[11.5px]"
+            menuMinWidth={210}
+            title={activeEnvironment ? `当前环境：${activeEnvironment.name}` : '未使用环境'}
+            ariaLabel="当前环境"
+            searchPlaceholder="搜索环境..."
+            emptyText="没有匹配的环境"
+          />
 
           <Button
             variant="ghost"
@@ -191,6 +183,7 @@ export default function App() {
       </div>
 
       <EnvManager />
+      <HeaderTemplateManager />
 
       <Toaster
         theme={workspace.theme}

@@ -1,20 +1,25 @@
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   Fingerprint,
   Info,
   LockKeyhole,
   Loader2,
+  Plus,
   Puzzle,
   Save,
   Scissors,
   Send,
+  Settings2,
   Wand2
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { COMMON_HEADERS } from '@shared/header-suggestions'
 import { PLUGIN_DEFINITIONS } from '@shared/plugins'
 import { createEmptyKeyValue } from '@shared/defaults'
+import { collectServiceKeys } from '@shared/variables'
 import type {
   AuthType,
   BodyMode,
@@ -24,9 +29,10 @@ import type {
 } from '@shared/types'
 import { Button, inputClass, selectClass } from '../../components/Button'
 import { CodeEditor } from '../../components/CodeEditor'
+import { FilterableSelect } from '../../components/FilterableSelect'
 import { KeyValueEditor } from '../../components/KeyValueEditor'
 import { SegmentedTabs, UnderlineTabs, type TabItem } from '../../components/Tabs'
-import { cn, extractUrlQuery, methodColorVar } from '../../lib/utils'
+import { cn, extractUrlQuery, methodColorVar, resolveVariables } from '../../lib/utils'
 import { useAppStore } from '../../store/useAppStore'
 
 type RequestTab = 'params' | 'headers' | 'body' | 'auth' | 'plugins' | 'settings'
@@ -48,23 +54,6 @@ const authTypes: Array<{ id: AuthType; label: string }> = [
   { id: 'api-key', label: 'API Key' }
 ]
 
-const commonHeaders = [
-  'Accept',
-  'Accept-Encoding',
-  'Accept-Language',
-  'Authorization',
-  'Cache-Control',
-  'Content-Type',
-  'Cookie',
-  'Origin',
-  'Referer',
-  'User-Agent',
-  'X-Request-Id',
-  'X-Signature',
-  'X-Timestamp',
-  'X-Nonce'
-]
-
 interface RequestPanelProps {
   sending: boolean
   onSend: () => void
@@ -73,13 +62,57 @@ interface RequestPanelProps {
 }
 
 export function RequestPanel({ sending, onSend, onCancel, onSave }: RequestPanelProps) {
-  const draft = useAppStore((state) => state.workspace.draft)
+  const workspace = useAppStore((state) => state.workspace)
+  const draft = workspace.draft
   const updateDraft = useAppStore((state) => state.updateDraft)
+  const addHeaderTemplate = useAppStore((state) => state.addHeaderTemplate)
+  const setHeaderTemplateManagerOpen = useAppStore(
+    (state) => state.setHeaderTemplateManagerOpen
+  )
   const [tab, setTab] = useState<RequestTab>('params')
 
   const enabledPlugins = draft.plugins.filter((plugin) => plugin.enabled).length
   const activeParams = draft.params.filter((param) => param.enabled && param.key.trim()).length
-  const activeHeaders = draft.headers.filter((header) => header.enabled && header.key.trim()).length
+  const boundHeaderTemplates = workspace.headerTemplates.filter((template) =>
+    draft.headerTemplateIds.includes(template.id)
+  )
+  const activeHeaders =
+    draft.headers.filter((header) => header.enabled && header.key.trim()).length +
+    boundHeaderTemplates.reduce(
+      (total, template) =>
+        total + template.headers.filter((header) => header.enabled && header.key.trim()).length,
+      0
+    )
+
+  const activeEnvironment = workspace.environments.find(
+    (environment) => environment.id === workspace.activeEnvId
+  )
+  const prefixOptionKeys = new Set(collectServiceKeys(workspace))
+  const prefixOptions = Array.from(prefixOptionKeys, (key) => ({ key }))
+  const variables = resolveVariables(workspace)
+  const selectedPrefix = draft.urlPrefix.trim()
+  const prefixValue = selectedPrefix ? (variables[selectedPrefix] ?? '') : ''
+  const activePrefixVariable =
+    activeEnvironment?.variables.find(
+      (variable) => variable.enabled && variable.key.trim() === selectedPrefix
+    ) ??
+    workspace.globalVariables.find(
+      (variable) => variable.enabled && variable.key.trim() === selectedPrefix
+    ) ??
+    null
+  const prefixKnown = selectedPrefix === '' || prefixOptionKeys.has(selectedPrefix)
+  const prefixFallbackLabel = activePrefixVariable
+    ? `{{${selectedPrefix}}}（未标记为服务）`
+    : `{{${selectedPrefix}}}（未定义）`
+  const prefixTitle = selectedPrefix
+    ? `服务前缀：{{${selectedPrefix}}}${
+        activePrefixVariable
+          ? activePrefixVariable.secret
+            ? '（敏感变量，值已隐藏）'
+            : ` = ${prefixValue || '空值'}`
+          : '（当前环境未找到该变量）'
+      }${prefixKnown ? '' : '\n该变量未标记为服务，前缀只能选择服务'}\n发送时按当前环境取值，URL 填写完整地址时前缀不生效`
+    : '选择服务作为请求前缀；下拉包含所有环境中标记为「服务」的变量，发送时按当前环境取值'
 
   const tabs: Array<TabItem<RequestTab>> = [
     { id: 'params', label: 'Params', count: activeParams },
@@ -99,6 +132,30 @@ export function RequestPanel({ sending, onSend, onCancel, onSave }: RequestPanel
       url: extracted.url,
       params: [...extracted.params, createEmptyKeyValue()]
     })
+  }
+
+  const handlePrefixChange = (urlPrefix: string): void => {
+    if (!urlPrefix) {
+      updateDraft({ urlPrefix: '' })
+      return
+    }
+    const url = draft.url.replace(/^\s*\{\{[^{}]+\}\}/, '').replace(/^\s+/, '')
+    updateDraft({ urlPrefix, url })
+  }
+
+  const toggleHeaderTemplate = (id: string): void => {
+    const bound = draft.headerTemplateIds.includes(id)
+    updateDraft({
+      headerTemplateIds: bound
+        ? draft.headerTemplateIds.filter((item) => item !== id)
+        : [...draft.headerTemplateIds, id]
+    })
+  }
+
+  const createHeaderTemplate = (): void => {
+    const id = addHeaderTemplate()
+    updateDraft({ headerTemplateIds: [...draft.headerTemplateIds, id] })
+    setHeaderTemplateManagerOpen(true)
   }
 
   const handleExtractQuery = (): void => {
@@ -133,6 +190,38 @@ export function RequestPanel({ sending, onSend, onCancel, onSave }: RequestPanel
           ))}
         </select>
 
+        <FilterableSelect
+          value={selectedPrefix}
+          onChange={handlePrefixChange}
+          options={[
+            { value: '', label: '无前缀', keywords: 'none 无前缀' },
+            ...prefixOptions.map((option) => ({
+              value: option.key,
+              label: `{{${option.key}}}`,
+              keywords: option.key
+            })),
+            ...(prefixKnown
+              ? []
+              : [
+                  {
+                    value: selectedPrefix,
+                    label: prefixFallbackLabel,
+                    keywords: '未定义 未标记为服务 undefined'
+                  }
+                ])
+          ]}
+          title={prefixTitle}
+          ariaLabel="服务前缀"
+          className="w-[158px] shrink-0 font-mono text-[11px]"
+          menuMinWidth={280}
+          searchPlaceholder="搜索服务..."
+          emptyText={
+            prefixOptions.length
+              ? '没有匹配的服务'
+              : '暂无服务变量，请先在环境变量中标记「服务」'
+          }
+        />
+
         <input
           value={draft.url}
           onChange={(event) => updateDraft({ url: event.target.value })}
@@ -140,7 +229,11 @@ export function RequestPanel({ sending, onSend, onCancel, onSave }: RequestPanel
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !sending) onSend()
           }}
-          placeholder="https://api.example.com/users 或 {{baseUrl}}/users"
+          placeholder={
+            selectedPrefix
+              ? '输入请求路径，例如 /users'
+              : 'https://api.example.com/users'
+          }
           spellCheck={false}
           className={cn(inputClass, 'flex-1 font-mono text-[12.5px]')}
         />
@@ -199,14 +292,104 @@ export function RequestPanel({ sending, onSend, onCancel, onSave }: RequestPanel
           <div className="mx-auto max-w-4xl">
             <PanelHint
               title="请求头"
-              description="Content-Type 会根据 Body 模式自动补全，也可以在这里手动覆盖。插件和认证写入的请求头同样会出现在实际请求中。"
+              description="可绑定多个请求头模板，模板中的 {{变量}} 会在发送时按当前环境解析。手写请求头与模板同名时，以手写值为准。"
+              action={
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={<Settings2 size={13} />}
+                  onClick={() => setHeaderTemplateManagerOpen(true)}
+                >
+                  管理模板
+                </Button>
+              }
             />
+
+            <div className="mb-4 rounded-xl border border-line bg-panel-2/25 p-3">
+              {workspace.headerTemplates.length ? (
+                <>
+                  <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider text-faint">
+                    请求头模板
+                    <span className="rounded-full bg-panel-2 px-1.5 py-px font-mono text-[9px] text-muted">
+                      {boundHeaderTemplates.length}/{workspace.headerTemplates.length}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {workspace.headerTemplates.map((template) => {
+                      const bound = draft.headerTemplateIds.includes(template.id)
+                      const count = template.headers.filter(
+                        (header) => header.enabled && header.key.trim()
+                      ).length
+                      return (
+                        <button
+                          key={template.id}
+                          type="button"
+                          role="checkbox"
+                          aria-checked={bound}
+                          onClick={() => toggleHeaderTemplate(template.id)}
+                          title={
+                            bound
+                              ? `取消绑定「${template.name.trim() || '未命名模板'}」`
+                              : `绑定「${template.name.trim() || '未命名模板'}」`
+                          }
+                          className={cn(
+                            'inline-flex max-w-full items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] outline-none transition focus-visible:ring-2 focus-visible:ring-accent/35',
+                            bound
+                              ? 'border-accent/30 bg-accent-soft text-accent'
+                              : 'border-line bg-panel text-muted hover:border-line-strong hover:text-ink'
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              'flex size-[14px] shrink-0 items-center justify-center rounded border',
+                              bound
+                                ? 'border-accent bg-accent text-accent-ink'
+                                : 'border-line-strong bg-transparent text-transparent'
+                            )}
+                          >
+                            <Check size={9} strokeWidth={3.5} />
+                          </span>
+                          <span className="min-w-0 truncate">
+                            {template.name.trim() || '未命名模板'}
+                          </span>
+                          <span className="shrink-0 font-mono text-[9.5px] text-faint">
+                            {count}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <p className="mt-2 text-[10.5px] leading-4 text-faint">
+                    发送时按模板列表顺序合并，请求头表格中的同名项优先。
+                  </p>
+                </>
+              ) : (
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11.5px] font-medium text-ink">尚未配置请求头模板</div>
+                    <p className="mt-1 text-[10.5px] leading-4 text-faint">
+                      在配置页维护可复用的请求头，并在这里绑定多个模板。
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="soft"
+                    icon={<Plus size={13} />}
+                    onClick={createHeaderTemplate}
+                  >
+                    新建模板
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            <div className="mb-2 text-[11px] font-semibold text-ink">请求头表格</div>
             <KeyValueEditor
               items={draft.headers}
               onChange={(headers) => updateDraft({ headers })}
               keyPlaceholder="请求头"
               valuePlaceholder="值，支持 {{变量}}"
-              keySuggestions={commonHeaders}
+              keySuggestions={COMMON_HEADERS}
             />
           </div>
         ) : null}

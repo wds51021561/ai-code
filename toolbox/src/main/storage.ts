@@ -1,41 +1,64 @@
 import { app, dialog, type BrowserWindow } from 'electron'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdirSync, renameSync } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { ExportResult, ImportResult, Workspace } from '@shared/types'
+import { UnsupportedSchemaVersionError, WorkspaceStore } from './workspace-db'
 
-function workspacePath(): string {
-  return join(app.getPath('userData'), 'workspace.json')
+let store: WorkspaceStore | null = null
+
+function databasePath(): string {
+  return join(app.getPath('userData'), 'toolbox.db')
+}
+
+function backupDatabase(file: string): void {
+  const suffix = `.corrupt-${Date.now()}`
+  for (const candidate of [file, `${file}-wal`, `${file}-shm`]) {
+    try {
+      renameSync(candidate, `${candidate}${suffix}`)
+    } catch {
+      // Ignore missing or locked files; a fresh database will be created.
+    }
+  }
+}
+
+function getStore(): WorkspaceStore {
+  if (store) return store
+
+  const file = databasePath()
+  mkdirSync(dirname(file), { recursive: true })
+  try {
+    store = new WorkspaceStore(file)
+  } catch (error) {
+    if (error instanceof UnsupportedSchemaVersionError) throw error
+    backupDatabase(file)
+    store = new WorkspaceStore(file)
+  }
+  return store
+}
+
+function resetStore(): void {
+  try {
+    store?.close()
+  } catch {
+    // Ignore close failures while recovering from a corrupt database.
+  }
+  store = null
+  backupDatabase(databasePath())
 }
 
 export async function loadWorkspace(): Promise<Workspace | null> {
-  const file = workspacePath()
   try {
-    const raw = await readFile(file, 'utf8')
-    return JSON.parse(raw) as Workspace
+    return getStore().load()
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return null
-    }
-    try {
-      await rename(file, `${file}.corrupt-${Date.now()}`)
-    } catch {
-      // Ignore backup failures; a fresh workspace will be created.
-    }
+    if (error instanceof UnsupportedSchemaVersionError) throw error
+    resetStore()
     return null
   }
 }
 
 export async function saveWorkspace(workspace: Workspace): Promise<boolean> {
-  const file = workspacePath()
-  await mkdir(dirname(file), { recursive: true })
-  const temporary = `${file}.tmp`
-  await writeFile(temporary, JSON.stringify(workspace, null, 2), 'utf8')
-  try {
-    await rename(temporary, file)
-  } catch {
-    await rm(file, { force: true })
-    await rename(temporary, file)
-  }
+  getStore().save(workspace)
   return true
 }
 

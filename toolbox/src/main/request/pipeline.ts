@@ -7,11 +7,13 @@ import {
   type Dispatcher
 } from 'undici'
 import type {
+  HeaderTemplate,
   RequestConfig,
   SendPayload,
   SendResult,
   SentRequestSnapshot
 } from '@shared/types'
+import { isAbsoluteUrl, joinUrlPrefix } from '@shared/url'
 import { getHeader, deleteHeader, setHeader } from './headers'
 import { hasUnresolvedVariables, interpolateString, interpolateUnknown } from './interpolate'
 import {
@@ -58,6 +60,30 @@ function enabledRows(rows: RequestConfig['headers']): Array<{ key: string; value
     .map((row) => ({ key: row.key, value: row.value }))
 }
 
+export function buildRequestHeaders(
+  request: RequestConfig,
+  headerTemplates: HeaderTemplate[],
+  variables: Record<string, string>
+): Record<string, string> {
+  const headers: Record<string, string> = {}
+
+  for (const template of headerTemplates) {
+    for (const header of enabledRows(template.headers)) {
+      const key = interpolateString(header.key, variables).trim()
+      if (!key) continue
+      setHeader(headers, key, interpolateString(header.value, variables))
+    }
+  }
+
+  for (const header of enabledRows(request.headers)) {
+    const key = interpolateString(header.key, variables).trim()
+    if (!key) continue
+    setHeader(headers, key, interpolateString(header.value, variables))
+  }
+
+  return headers
+}
+
 function applyAuth(
   request: RequestConfig,
   variables: Record<string, string>,
@@ -97,11 +123,33 @@ function applyAuth(
   }
 }
 
-function prepareRequest(
+export function buildRequestUrl(
   request: RequestConfig,
   variables: Record<string, string>
+): string {
+  const path = interpolateString(request.url, variables).trim()
+  if (isAbsoluteUrl(path)) return path
+
+  const prefixKey = (request.urlPrefix ?? '').trim()
+  if (!prefixKey) return path
+
+  const rawPrefix = variables[prefixKey]
+  if (rawPrefix === undefined) {
+    throw new Error(`请求前缀变量「${prefixKey}」未配置或未启用`)
+  }
+  const prefix = interpolateString(rawPrefix, variables).trim()
+  if (!prefix) {
+    throw new Error(`请求前缀变量「${prefixKey}」的值为空`)
+  }
+  return joinUrlPrefix(prefix, path)
+}
+
+function prepareRequest(
+  request: RequestConfig,
+  variables: Record<string, string>,
+  headerTemplates: HeaderTemplate[]
 ): PreparedRequest {
-  const rawUrl = interpolateString(request.url, variables).trim()
+  const rawUrl = buildRequestUrl(request, variables)
   if (!rawUrl) throw new Error('请输入请求 URL')
   if (hasUnresolvedVariables(rawUrl)) {
     throw new Error('URL 中存在未解析变量，请检查当前环境配置')
@@ -124,15 +172,7 @@ function prepareRequest(
     )
   }
 
-  const headers: Record<string, string> = {}
-  for (const header of enabledRows(request.headers)) {
-    setHeader(
-      headers,
-      interpolateString(header.key, variables).trim(),
-      interpolateString(header.value, variables)
-    )
-  }
-
+  const headers = buildRequestHeaders(request, headerTemplates, variables)
   const pluginLog: string[] = []
   let bodyText: string | undefined
   let bodyKind: 'none' | 'text' | 'form-data' = 'none'
@@ -276,7 +316,9 @@ function errorResult(
     ? makeSnapshot(prepared)
     : {
         method: request.method,
-        url: request.url,
+        url: request.urlPrefix
+          ? joinUrlPrefix(`{{${request.urlPrefix}}}`, request.url)
+          : request.url,
         headers: [],
         body: null
       }
@@ -292,7 +334,11 @@ function errorResult(
     duration,
     truncated,
     error: message,
-    finalUrl: prepared?.context.url.toString() ?? request.url,
+    finalUrl:
+      prepared?.context.url.toString() ??
+      (request.urlPrefix
+        ? joinUrlPrefix(`{{${request.urlPrefix}}}`, request.url)
+        : request.url),
     request: snapshot,
     pluginLog: prepared?.context.pluginLog ?? []
   }
@@ -470,7 +516,11 @@ export async function executeRequest(
   const startedAt = performance.now()
   let prepared: PreparedRequest | null = null
   try {
-    prepared = prepareRequest(payload.request, payload.variables)
+    prepared = prepareRequest(
+      payload.request,
+      payload.variables,
+      payload.headerTemplates ?? []
+    )
     return await sendPrepared(payload, prepared, signal, startedAt)
   } catch (error) {
     return errorResult(

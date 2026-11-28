@@ -18,6 +18,12 @@ export interface BodyConfig {
   form: KeyValueItem[]
 }
 
+export interface HeaderTemplate {
+  id: string
+  name: string
+  headers: KeyValueItem[]
+}
+
 export interface AuthConfig {
   type: AuthType
   token: string
@@ -42,9 +48,13 @@ export interface RequestPluginConfig {
 
 export interface RequestConfig {
   method: HttpMethod
+  /** 请求前缀变量名，发送时取当前环境的变量值并与 url 拼接 */
+  urlPrefix: string
   url: string
   params: KeyValueItem[]
   headers: KeyValueItem[]
+  /** 绑定的请求头模板 ID，发送时按模板列表顺序合并 */
+  headerTemplateIds: string[]
   body: BodyConfig
   auth: AuthConfig
   plugins: RequestPluginConfig[]
@@ -57,6 +67,8 @@ export interface Variable {
   key: string
   value: string
   secret: boolean
+  /** 服务变量：仅出现在请求路径前缀的下拉中，用于拼接服务地址 */
+  service: boolean
 }
 
 export interface Environment {
@@ -87,6 +99,7 @@ export interface Workspace {
   environments: Environment[]
   activeEnvId: string | null
   globalVariables: Variable[]
+  headerTemplates: HeaderTemplate[]
   history: HistoryEntry[]
   saved: SavedRequest[]
   theme: ThemeMode
@@ -96,6 +109,7 @@ export interface SendPayload {
   requestId: string
   request: RequestConfig
   variables: Record<string, string>
+  headerTemplates: HeaderTemplate[]
 }
 
 export interface SentRequestSnapshot {
