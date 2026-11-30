@@ -1,6 +1,6 @@
 # Toolbox
 
-本地优先的开发者工具箱。顶部标签页用于承载不同工具，当前实现第一个工具：**接口请求（API Client）**。
+本地优先的开发者工具箱。顶部标签页用于承载不同工具，当前实现：**接口请求（API Client）** 与 **AI 助手（网页 AI 聚合）**。
 
 ## 功能
 
@@ -17,8 +17,13 @@
 - 请求详情：实际 URL、最终请求头、请求体、插件执行日志
 - 请求扩展：HMAC-SHA256 签名、AES-256-GCM 加解密
 - 超时、HTTPS 证书校验、HTTP 代理
+- AI 助手：内嵌 ChatGPT、Claude、DeepSeek、Kimi、豆包等网页 AI，站点独立登录态
+- 支持自定义站点、启用 / 停用、在系统浏览器打开、清除登录数据
+- 每个站点使用独立 `persist:` 分区，应用重启后登录态保留；最多同时保留 3 个页面实例
 - 深色 / 浅色主题
 - 工作区导入 / 导出
+
+> AI 站点页面由各服务商提供。部分站点可能限制嵌入式登录（例如使用 Google 账号登录 Gemini），此时请使用页签工具栏的「在浏览器打开」。应用不会读取或修改站点的登录凭据。
 
 ## 技术栈
 
@@ -31,6 +36,7 @@
 | 状态 | Zustand |
 | 校验 | Zod |
 | 请求引擎 | Node `undici`（主进程发送，无 CORS 限制） |
+| 内嵌网页 | Electron `<webview>` + 每站点独立 `persist:` 分区 |
 | 存储 | SQLite（程序同级 `data/toolbox.db`，开发模式为项目根目录 `data/toolbox.db`） |
 | 测试 | Vitest |
 
@@ -75,6 +81,7 @@ toolbox/
 │  │  ├─ index.ts          # 窗口、IPC、生命周期
 │  │  ├─ storage.ts        # 数据库生命周期、导入导出
 │  │  ├─ workspace-db.ts   # SQLite 工作区读写
+│  │  ├─ ai/               # AI webview 安全配置、会话、IPC
 │  │  └─ request/
 │  │     ├─ pipeline.ts    # 变量解析 → 认证 → 插件 → 发送 → 响应处理
 │  │     ├─ plugins.ts     # HMAC / AES 插件实现
@@ -83,7 +90,8 @@ toolbox/
 │  └─ renderer/src/
 │     ├─ tools/
 │     │  ├─ registry.ts    # 工具注册表，自动生成顶部标签页
-│     │  └─ api-client/    # 接口请求工具
+│     │  ├─ api-client/    # 接口请求工具
+│     │  └─ ai-hub/        # 网页 AI 聚合工具
 │     ├─ components/       # 通用 UI
 │     ├─ store/            # Zustand 状态
 │     └─ lib/

@@ -18,6 +18,9 @@ export default function App() {
   const setEnvManagerOpen = useAppStore((state) => state.setEnvManagerOpen)
   const setTheme = useAppStore((state) => state.setTheme)
   const [activeToolId, setActiveToolId] = useState(TOOLS[0].id)
+  const [visitedToolIds, setVisitedToolIds] = useState<Set<string>>(
+    () => new Set([TOOLS[0].id])
+  )
 
   useEffect(() => {
     let active = true
@@ -67,10 +70,19 @@ export default function App() {
   }, [hydrated])
 
   const activeTool = TOOLS.find((tool) => tool.id === activeToolId) ?? TOOLS[0]
-  const ActiveTool = activeTool.component
   const activeEnvironment = workspace.environments.find(
     (environment) => environment.id === workspace.activeEnvId
   )
+
+  const selectTool = (id: string): void => {
+    setActiveToolId(id)
+    setVisitedToolIds((previous) => {
+      if (previous.has(id)) return previous
+      const next = new Set(previous)
+      next.add(id)
+      return next
+    })
+  }
 
   if (!hydrated) {
     return (
@@ -109,7 +121,7 @@ export default function App() {
               <button
                 key={tool.id}
                 type="button"
-                onClick={() => setActiveToolId(tool.id)}
+                onClick={() => selectTool(tool.id)}
                 title={tool.description}
                 className={cn(
                   'flex shrink-0 items-center gap-2 rounded-lg px-3 py-1.5 text-[12px] font-medium outline-none transition-all focus-visible:ring-2 focus-visible:ring-accent/35',
@@ -171,15 +183,28 @@ export default function App() {
       </header>
 
       <div className="relative min-h-0 flex-1">
-        <Suspense
-          fallback={
-            <div className="flex h-full items-center justify-center">
-              <Loader2 size={18} className="animate-spin text-accent" />
+        {TOOLS.filter((tool) => visitedToolIds.has(tool.id)).map((tool) => {
+          const Tool = tool.component
+          const active = tool.id === activeTool.id
+          return (
+            <div
+              key={tool.id}
+              className={cn('absolute inset-0', active ? 'z-10' : 'pointer-events-none invisible')}
+              aria-hidden={!active}
+              inert={!active}
+            >
+              <Suspense
+                fallback={
+                  <div className="flex h-full items-center justify-center">
+                    <Loader2 size={18} className="animate-spin text-accent" />
+                  </div>
+                }
+              >
+                <Tool />
+              </Suspense>
             </div>
-          }
-        >
-          <ActiveTool />
-        </Suspense>
+          )
+        })}
       </div>
 
       <EnvManager />

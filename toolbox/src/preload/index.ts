@@ -14,6 +14,10 @@ const api: ToolboxApi = {
     export: (workspace: Workspace) => ipcRenderer.invoke('workspace:export', workspace),
     import: () => ipcRenderer.invoke('workspace:import')
   },
+  ai: {
+    openExternal: (url: string) => ipcRenderer.invoke('ai:open-external', url),
+    clearSiteData: (partition: string) => ipcRenderer.invoke('ai:clear-site-data', partition)
+  },
   app: {
     version: () => ipcRenderer.invoke('app:version')
   }

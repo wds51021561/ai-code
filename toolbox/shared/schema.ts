@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { createDefaultAiSites, normalizeAiSites } from './ai-sites'
 import { PLUGIN_DEFINITIONS } from './plugins'
 import type { Workspace } from './types'
 
@@ -99,6 +100,14 @@ const savedSchema = z.object({
   updatedAt: z.number()
 })
 
+const aiSiteSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  url: z.string(),
+  color: z.string().default('#7c9cff'),
+  enabled: z.boolean().default(true)
+})
+
 export const workspaceSchema = z.object({
   version: z.literal(1),
   draft: requestSchema,
@@ -109,6 +118,7 @@ export const workspaceSchema = z.object({
   history: z.array(historySchema),
   folders: z.array(folderSchema).default([]),
   saved: z.array(savedSchema),
+  aiSites: z.array(aiSiteSchema).default(() => createDefaultAiSites()),
   theme: z.enum(['dark', 'light'])
 })
 
@@ -215,6 +225,7 @@ function normalizeWorkspaceRelations(workspace: Workspace): Workspace {
     }),
     folders: safeFolders,
     saved,
+    aiSites: normalizeAiSites(workspace.aiSites),
     activeEnvId:
       workspace.activeEnvId === null ||
       workspace.environments.some((env) => env.id === workspace.activeEnvId)

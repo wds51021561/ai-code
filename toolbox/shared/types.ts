@@ -114,6 +114,15 @@ export interface SavedRequest {
   updatedAt: number
 }
 
+export interface AiSiteConfig {
+  id: string
+  name: string
+  url: string
+  /** 站点主题色，用于页签与占位头像 */
+  color: string
+  enabled: boolean
+}
+
 export interface Workspace {
   version: 1
   draft: RequestConfig
@@ -124,6 +133,7 @@ export interface Workspace {
   history: HistoryEntry[]
   folders: SavedFolder[]
   saved: SavedRequest[]
+  aiSites: AiSiteConfig[]
   theme: ThemeMode
 }
 
@@ -192,6 +202,10 @@ export interface ToolboxApi {
   workspace: {
     export: (workspace: Workspace) => Promise<ExportResult>
     import: () => Promise<ImportResult>
+  }
+  ai: {
+    openExternal: (url: string) => Promise<boolean>
+    clearSiteData: (partition: string) => Promise<boolean>
   }
   app: {
     version: () => Promise<string>

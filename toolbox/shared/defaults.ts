@@ -1,3 +1,4 @@
+import { createDefaultAiSites } from './ai-sites'
 import { PLUGIN_DEFINITIONS } from './plugins'
 import type {
   AuthConfig,
@@ -149,6 +150,7 @@ export function createDefaultWorkspace(): Workspace {
     history: [],
     folders: [],
     saved: [],
+    aiSites: createDefaultAiSites(),
     theme: 'dark'
   }
 }

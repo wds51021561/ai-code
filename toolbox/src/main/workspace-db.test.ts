@@ -174,8 +174,35 @@ describe('WorkspaceStore', () => {
     expect(tables).toContain('request_examples')
     const savedColumns = check.prepare('PRAGMA table_info(saved_requests)').all()
     expect(savedColumns.some((column) => column.name === 'folder_id')).toBe(true)
-    expect(Number(check.prepare('PRAGMA user_version').get()?.user_version)).toBe(5)
+    const settingsColumns = check.prepare('PRAGMA table_info(workspace_settings)').all()
+    expect(settingsColumns.some((column) => column.name === 'ai_sites_json')).toBe(true)
+    expect(Number(check.prepare('PRAGMA user_version').get()?.user_version)).toBe(6)
     check.close()
+  })
+
+  it('round-trips AI site settings', () => {
+    const store = createStore()
+    const workspace = createDefaultWorkspace()
+    workspace.aiSites = [
+      {
+        id: 'chatgpt',
+        name: 'ChatGPT',
+        url: 'https://chatgpt.com/',
+        color: '#10a37f',
+        enabled: false
+      },
+      {
+        id: 'custom_ai',
+        name: '自定义站点',
+        url: 'https://ai.example.com/chat',
+        color: '#7c9cff',
+        enabled: true
+      }
+    ]
+
+    store.save(workspace)
+    expect(store.load()?.aiSites).toEqual(workspace.aiSites)
+    store.close()
   })
 
   it('persists data across store instances', () => {

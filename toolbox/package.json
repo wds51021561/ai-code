@@ -2,7 +2,7 @@
   "name": "toolbox",
   "version": "0.1.0",
   "private": true,
-  "description": "A local-first developer toolbox with an extensible API client.",
+  "description": "A local-first developer toolbox with an extensible API client and a web AI hub.",
   "main": "./out/main/index.js",
   "author": "yy",
   "license": "MIT",

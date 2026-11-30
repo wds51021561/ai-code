@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron'
 import { join } from 'node:path'
 import type { SendPayload } from '@shared/types'
+import { registerAiIpc, registerAiWindow } from './ai'
 import { executeRequest } from './request/pipeline'
 import { exportWorkspace, importWorkspace, loadWorkspace, saveWorkspace } from './storage'
 
@@ -44,6 +45,8 @@ function registerIpc(): void {
     return importWorkspace(BrowserWindow.fromWebContents(event.sender) ?? undefined)
   })
   ipcMain.handle('app:version', () => app.getVersion())
+
+  registerAiIpc()
 }
 
 function createWindow(): void {
@@ -61,9 +64,12 @@ function createWindow(): void {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      webviewTag: true
     }
   })
+
+  registerAiWindow(window)
 
   window.once('ready-to-show', () => {
     window.show()

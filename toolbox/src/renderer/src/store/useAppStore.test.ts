@@ -96,3 +96,29 @@ describe('saved requests and examples', () => {
     expect(useAppStore.getState().workspace.saved[0].folderId).toBeNull()
   })
 })
+
+describe('AI sites', () => {
+  beforeEach(resetStore)
+
+  it('replaces the AI site list', () => {
+    useAppStore.getState().setAiSites([
+      {
+        id: 'custom',
+        name: '自定义 AI',
+        url: 'https://ai.example.com/',
+        color: '#7c9cff',
+        enabled: true
+      }
+    ])
+
+    expect(useAppStore.getState().workspace.aiSites).toEqual([
+      {
+        id: 'custom',
+        name: '自定义 AI',
+        url: 'https://ai.example.com/',
+        color: '#7c9cff',
+        enabled: true
+      }
+    ])
+  })
+})

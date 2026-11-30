@@ -1,6 +1,8 @@
 import { DatabaseSync } from 'node:sqlite'
 import type { SQLOutputValue } from 'node:sqlite'
+import { createDefaultAiSites, normalizeAiSites } from '@shared/ai-sites'
 import type {
+  AiSiteConfig,
   AuthType,
   BodyMode,
   Environment,
@@ -17,7 +19,7 @@ import type {
   Workspace
 } from '@shared/types'
 
-const SCHEMA_VERSION = 5
+const SCHEMA_VERSION = 6
 
 export class UnsupportedSchemaVersionError extends Error {
   constructor(version: number) {
@@ -33,7 +35,8 @@ const SCHEMA_STATEMENTS = [
     id INTEGER PRIMARY KEY CHECK (id = 1),
     version INTEGER NOT NULL,
     theme TEXT NOT NULL,
-    active_env_id TEXT
+    active_env_id TEXT,
+    ai_sites_json TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS requests (
     id TEXT PRIMARY KEY,
@@ -267,7 +270,7 @@ function initialize(db: DatabaseSync): void {
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       )`)
-      db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
+      db.exec('PRAGMA user_version = 5')
       db.exec('COMMIT')
     } catch (error) {
       try {
@@ -277,7 +280,34 @@ function initialize(db: DatabaseSync): void {
       }
       throw error
     }
-    currentVersion = SCHEMA_VERSION
+    currentVersion = 5
+  }
+
+  if (currentVersion === 5) {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      db.exec(`CREATE TABLE IF NOT EXISTS workspace_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        version INTEGER NOT NULL,
+        theme TEXT NOT NULL,
+        active_env_id TEXT,
+        ai_sites_json TEXT
+      )`)
+      const columns = db.prepare('PRAGMA table_info(workspace_settings)').all()
+      if (!columns.some((column) => String(column.name) === 'ai_sites_json')) {
+        db.exec('ALTER TABLE workspace_settings ADD COLUMN ai_sites_json TEXT')
+      }
+      db.exec('PRAGMA user_version = 6')
+      db.exec('COMMIT')
+    } catch (error) {
+      try {
+        db.exec('ROLLBACK')
+      } catch {
+        // SQLite may already have rolled back the transaction.
+      }
+      throw error
+    }
+    currentVersion = 6
   }
 
   if (currentVersion !== SCHEMA_VERSION) {
@@ -313,6 +343,17 @@ function stringArray(value: string): string[] {
   }
 }
 
+function parseAiSites(value: unknown): AiSiteConfig[] | null {
+  if (typeof value !== 'string') return null
+  try {
+    const parsed: unknown = JSON.parse(value)
+    if (!Array.isArray(parsed)) return null
+    return normalizeAiSites(parsed)
+  } catch {
+    return null
+  }
+}
+
 /**
  * SQLite-backed workspace store. The whole workspace is rewritten in a single
  * transaction so the relational tables always reflect one consistent snapshot.
@@ -333,7 +374,9 @@ export class WorkspaceStore {
 
   load(): Workspace | null {
     const settings = this.db
-      .prepare('SELECT version, theme, active_env_id FROM workspace_settings WHERE id = 1')
+      .prepare(
+        'SELECT version, theme, active_env_id, ai_sites_json FROM workspace_settings WHERE id = 1'
+      )
       .get()
     if (!settings) return null
 
@@ -405,6 +448,7 @@ export class WorkspaceStore {
       history,
       folders,
       saved,
+      aiSites: parseAiSites(settings.ai_sites_json) ?? createDefaultAiSites(),
       theme: settings.theme === 'light' ? 'light' : 'dark'
     }
   }
@@ -630,8 +674,13 @@ export class WorkspaceStore {
       })
 
       db.prepare(
-        'INSERT INTO workspace_settings (id, version, theme, active_env_id) VALUES (1, ?, ?, ?)'
-      ).run(workspace.version, workspace.theme, workspace.activeEnvId)
+        'INSERT INTO workspace_settings (id, version, theme, active_env_id, ai_sites_json) VALUES (1, ?, ?, ?, ?)'
+      ).run(
+        workspace.version,
+        workspace.theme,
+        workspace.activeEnvId,
+        JSON.stringify(workspace.aiSites ?? [])
+      )
 
       db.exec('COMMIT')
     } catch (error) {

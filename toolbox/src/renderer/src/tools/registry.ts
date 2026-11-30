@@ -1,4 +1,4 @@
-import { Send, type LucideIcon } from 'lucide-react'
+import { Send, Sparkles, type LucideIcon } from 'lucide-react'
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
 
 export interface ToolDefinition {
@@ -20,5 +20,12 @@ export const TOOLS: ToolDefinition[] = [
     description: 'HTTP API 调试、环境变量与请求扩展',
     icon: Send,
     component: lazy(() => import('./api-client'))
+  },
+  {
+    id: 'ai-hub',
+    title: 'AI 助手',
+    description: '内嵌常用网页 AI，独立登录态，一站切换',
+    icon: Sparkles,
+    component: lazy(() => import('./ai-hub'))
   }
 ]

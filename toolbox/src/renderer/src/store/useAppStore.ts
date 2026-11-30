@@ -6,6 +6,7 @@ import {
   makeId
 } from '@shared/defaults'
 import type {
+  AiSiteConfig,
   Environment,
   HeaderTemplate,
   HistoryEntry,
@@ -59,6 +60,7 @@ interface AppState {
   updateEnvironment: (id: string, patch: Partial<Pick<Environment, 'name' | 'variables'>>) => void
   deleteEnvironment: (id: string) => void
   setGlobalVariables: (variables: Variable[]) => void
+  setAiSites: (sites: AiSiteConfig[]) => void
 
   addHeaderTemplate: () => string
   updateHeaderTemplate: (
@@ -177,6 +179,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   setGlobalVariables: (variables) =>
     set((state) => ({
       workspace: { ...state.workspace, globalVariables: variables }
+    })),
+  setAiSites: (sites) =>
+    set((state) => ({
+      workspace: { ...state.workspace, aiSites: sites }
     })),
 
   addHeaderTemplate: () => {
