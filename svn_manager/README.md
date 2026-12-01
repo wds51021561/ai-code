@@ -9,6 +9,9 @@
 | 多仓库工作区 | 左侧仓库树，显示版本、待提交数、冲突数；支持全部刷新 |
 | 状态查看 | `svn status` 本地快速刷新；可选 `-u` 检查服务器 |
 | 软件级过滤 | 按文件名/路径关键字、扩展名过滤状态列表；文件夹与 `.gitignore` 文件固定不显示；只影响界面显示，提交/还原等操作仅作用于可见项 |
+| 视图切换 | 文件状态支持列表视图与文件树视图；列表分为「已追踪文件 / 未追踪文件」两块，树视图分为两个对应根节点；单链目录自动压缩为一行，目录三态勾选，勾选目录即勾选其下全部文件 |
+| 框选批量勾选 | 列表中拖动框选多行后，点击任一已框选行的勾选框即可批量勾选/取消这些文件 |
+| 双击比较差异 | 在文件列表或文件树中双击文件，调用 TortoiseSVN 打开该文件的差异比较；未纳入版本控制的文件会提示无法比较 |
 | .gitignore 过滤 | 自动读取仓库根目录下的 `.gitignore` 并隐藏匹配文件（默认开启，可在过滤栏关闭） |
 | 更新 | `svn update --accept postpone`，冲突不中断批量更新 |
 | 提交 | 逐文件勾选、提交说明历史/模板、`-r HEAD:1` 日志 |
@@ -94,6 +97,7 @@ svn_manager/
     SvnCommandBuilderTests  参数构建
     SvnXmlParserTests       XML 解析
     StatusFilterTests       软件级过滤
+    StatusTreeNodeViewModelTests  文件树分组与勾选联动
     GitIgnoreMatcherTests   .gitignore 规则匹配
     GitIgnoreFileTests      .gitignore 规则写入
     SvnIntegrationTests     真实 svn 往返

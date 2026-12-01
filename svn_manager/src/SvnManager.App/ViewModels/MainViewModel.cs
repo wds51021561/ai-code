@@ -47,12 +47,17 @@ public partial class MainViewModel : ObservableObject
         _dialogs = dialogs;
 
         StatusView = CollectionViewSource.GetDefaultView(StatusEntries);
-        StatusView.Filter = item =>
-            item is StatusEntryViewModel entry
-            && !entry.IsDirectory
-            && !StatusFilter.IsGitIgnoreFile(entry.RelativePath)
-            && StatusFilter.Matches(entry.RelativePath, StatusKeyword, StatusExtensionFilter)
-            && (!UseGitIgnoreFilter || !entry.IsIgnoredByGit);
+        StatusView.Filter = IsVisibleStatusEntry;
+
+        var trackedViewSource = new CollectionViewSource { Source = StatusEntries };
+        TrackedStatusView = trackedViewSource.View;
+        TrackedStatusView.Filter = item =>
+            IsVisibleStatusEntry(item) && item is StatusEntryViewModel { IsUnversioned: false };
+
+        var untrackedViewSource = new CollectionViewSource { Source = StatusEntries };
+        UntrackedStatusView = untrackedViewSource.View;
+        UntrackedStatusView.Filter = item =>
+            IsVisibleStatusEntry(item) && item is StatusEntryViewModel { IsUnversioned: true };
 
         _settings = settingsStore.Load();
         ApplySettings();
@@ -83,6 +88,15 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>状态列表的过滤视图，DataGrid 绑定该视图，提交/还原等操作也只作用于可见项。</summary>
     public ICollectionView StatusView { get; }
+
+    /// <summary>列表视图中的已追踪文件（已纳入版本控制）视图。</summary>
+    public ICollectionView TrackedStatusView { get; }
+
+    /// <summary>列表视图中的未追踪文件（未纳入版本控制）视图。</summary>
+    public ICollectionView UntrackedStatusView { get; }
+
+    /// <summary>状态项的树形视图（按目录分组），仅包含当前过滤后可见的文件。</summary>
+    public ObservableCollection<StatusTreeNodeViewModel> StatusTree { get; } = [];
 
     public ObservableCollection<LogItemViewModel> LogEntries { get; } = [];
 
@@ -117,6 +131,22 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private int _selectedTabIndex;
+
+    [ObservableProperty]
+    private bool _isStatusTreeView;
+
+    /// <summary>与 <see cref="IsStatusTreeView"/> 互补，供视图切换按钮双向绑定。</summary>
+    public bool IsStatusListView
+    {
+        get => !IsStatusTreeView;
+        set
+        {
+            if (value)
+            {
+                IsStatusTreeView = false;
+            }
+        }
+    }
 
     [ObservableProperty]
     private string _statusKeyword = string.Empty;
@@ -167,6 +197,12 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    public string TrackedStatusHeader =>
+        $"已追踪文件（{TrackedStatusView.Cast<StatusEntryViewModel>().Count()}）";
+
+    public string UntrackedStatusHeader =>
+        $"未追踪文件（{UntrackedStatusView.Cast<StatusEntryViewModel>().Count()}）";
+
     public string SelectedRepositoryTitle =>
         SelectedRepository is null ? "未选择仓库" : $"{SelectedRepository.Name}  ·  {SelectedRepository.WorkingCopyPath}";
 
@@ -186,11 +222,14 @@ public partial class MainViewModel : ObservableObject
     {
         SelectedStatusEntry = null;
         SelectedLogEntry = null;
+        ClearStatusTree();
         StatusEntries.Clear();
         LogEntries.Clear();
         OnPropertyChanged(nameof(SelectedRepositoryTitle));
         OnPropertyChanged(nameof(SelectedConflictHint));
         OnPropertyChanged(nameof(StatusFilterSummary));
+        OnPropertyChanged(nameof(TrackedStatusHeader));
+        OnPropertyChanged(nameof(UntrackedStatusHeader));
 
         if (value is null)
         {
@@ -211,6 +250,12 @@ public partial class MainViewModel : ObservableObject
     partial void OnStatusExtensionFilterChanged(string value) => ApplyStatusFilter();
 
     partial void OnUseGitIgnoreFilterChanged(bool value) => ApplyStatusFilter();
+
+    partial void OnIsStatusTreeViewChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsStatusListView));
+        RebuildStatusTree();
+    }
 
     partial void OnIsOutputVisibleChanged(bool value)
     {
@@ -727,13 +772,28 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void OpenFileDiff()
     {
-        var entry = SelectedStatusEntry;
-        if (entry is null || entry.IsUnversioned)
+        OpenDiffForEntry(SelectedStatusEntry);
+    }
+
+    /// <summary>对指定文件执行差异比较，供列表/树双击或按钮调用。</summary>
+    public void OpenDiffForEntry(StatusEntryViewModel? entry)
+    {
+        if (entry is null)
         {
             return;
         }
 
-        _tortoise.OpenDiff(entry.FullPath, null, null, AppendOutput);
+        if (entry.IsUnversioned)
+        {
+            AppendOutput($"未纳入版本控制的文件无法比较差异：{entry.RelativePath}");
+            StatusMessage = "无法比较：文件未纳入版本控制";
+            return;
+        }
+
+        if (!_tortoise.OpenDiff(entry.FullPath, null, null, AppendOutput))
+        {
+            StatusMessage = "打开差异失败：未找到 TortoiseProc.exe";
+        }
     }
 
     [RelayCommand]
@@ -785,13 +845,52 @@ public partial class MainViewModel : ObservableObject
     private void ApplyStatusFilter()
     {
         StatusView.Refresh();
+        TrackedStatusView.Refresh();
+        UntrackedStatusView.Refresh();
+        RebuildStatusTree();
         OnPropertyChanged(nameof(IsStatusFilterActive));
         OnPropertyChanged(nameof(StatusFilterSummary));
+        OnPropertyChanged(nameof(TrackedStatusHeader));
+        OnPropertyChanged(nameof(UntrackedStatusHeader));
 
         if (SelectedStatusEntry is not null && !StatusView.Contains(SelectedStatusEntry))
         {
             SelectedStatusEntry = null;
         }
+    }
+
+    private bool IsVisibleStatusEntry(object item) =>
+        item is StatusEntryViewModel entry
+        && !entry.IsDirectory
+        && !StatusFilter.IsGitIgnoreFile(entry.RelativePath)
+        && StatusFilter.Matches(entry.RelativePath, StatusKeyword, StatusExtensionFilter)
+        && (!UseGitIgnoreFilter || !entry.IsIgnoredByGit);
+
+    private void ClearStatusTree()
+    {
+        foreach (var node in StatusTree)
+        {
+            node.Detach();
+        }
+
+        StatusTree.Clear();
+    }
+
+    /// <summary>按当前过滤视图重建树；列表模式下不构建，切换时再按需生成。</summary>
+    private void RebuildStatusTree()
+    {
+        ClearStatusTree();
+        if (!IsStatusTreeView)
+        {
+            return;
+        }
+
+        StatusTree.Add(StatusTreeNodeViewModel.BuildGroup(
+            "已追踪文件",
+            TrackedStatusView.Cast<StatusEntryViewModel>()));
+        StatusTree.Add(StatusTreeNodeViewModel.BuildGroup(
+            "未追踪文件",
+            UntrackedStatusView.Cast<StatusEntryViewModel>()));
     }
 
     [RelayCommand]
@@ -875,6 +974,7 @@ public partial class MainViewModel : ObservableObject
             var gitIgnore = GitIgnoreMatcher.Load(repository.WorkingCopyPath);
 
             SelectedStatusEntry = null;
+            ClearStatusTree();
             StatusEntries.Clear();
             foreach (var status in statuses)
             {
@@ -888,8 +988,11 @@ public partial class MainViewModel : ObservableObject
                 });
             }
 
+            RebuildStatusTree();
             OnPropertyChanged(nameof(SelectedConflictHint));
             OnPropertyChanged(nameof(StatusFilterSummary));
+            OnPropertyChanged(nameof(TrackedStatusHeader));
+            OnPropertyChanged(nameof(UntrackedStatusHeader));
             StatusMessage = $"{repository.Name} 已刷新：{statuses.Count} 项变更";
         }
         finally

@@ -11,6 +11,69 @@
         Width="1480" Height="920" MinWidth="1120" MinHeight="680"
         WindowStartupLocation="CenterScreen">
 
+    <Window.Resources>
+        <Style x:Key="ViewModeRadio" TargetType="RadioButton">
+            <Setter Property="Padding" Value="10,2" />
+            <Setter Property="Margin" Value="2,0,0,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="#374151" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="ModeBorder" Background="{StaticResource PanelBrush}"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                CornerRadius="3" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ModeBorder" Property="Background" Value="#F3F4F6" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="ModeBorder" Property="Background" Value="{StaticResource AccentBrush}" />
+                                <Setter TargetName="ModeBorder" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                <Setter Property="Foreground" Value="White" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="StatusRowStyle" TargetType="DataGridRow">
+            <Setter Property="Foreground" Value="#111827" />
+            <Setter Property="ToolTip" Value="{Binding FullPath}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Kind}" Value="Modified">
+                    <Setter Property="Foreground" Value="#B45309" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="Added">
+                    <Setter Property="Foreground" Value="#047857" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="Deleted">
+                    <Setter Property="Foreground" Value="#DC2626" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="Missing">
+                    <Setter Property="Foreground" Value="#DC2626" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="Conflicted">
+                    <Setter Property="Foreground" Value="#DC2626" />
+                    <Setter Property="FontWeight" Value="Bold" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="Unversioned">
+                    <Setter Property="Foreground" Value="#6B7280" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="StatusDataGrid" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+            <Setter Property="IsReadOnly" Value="False" />
+            <Setter Property="SelectionMode" Value="Extended" />
+            <Setter Property="EnableRowVirtualization" Value="True" />
+            <Setter Property="RowStyle" Value="{StaticResource StatusRowStyle}" />
+        </Style>
+    </Window.Resources>
+
     <DockPanel>
         <StatusBar DockPanel.Dock="Bottom" Background="{StaticResource PanelBrush}">
             <StatusBarItem>
@@ -105,8 +168,25 @@
                     <TabControl Grid.Row="0" SelectedIndex="{Binding SelectedTabIndex}" Background="{StaticResource PanelBrush}">
                         <TabItem Header="文件状态">
                             <DockPanel Margin="6">
-                                <TextBlock DockPanel.Dock="Top" Text="{Binding SelectedRepositoryTitle}"
-                                           Style="{StaticResource MutedText}" Margin="2,0,2,6" TextTrimming="CharacterEllipsis" />
+                                <DockPanel DockPanel.Dock="Top" Margin="2,0,2,6">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                                                VerticalAlignment="Center">
+                                        <TextBlock Text="视图" Style="{StaticResource MutedText}"
+                                                   VerticalAlignment="Center" Margin="0,0,4,0" />
+                                        <RadioButton Content="列表" GroupName="StatusViewMode"
+                                                     Style="{StaticResource ViewModeRadio}"
+                                                     IsChecked="{Binding IsStatusListView, Mode=TwoWay}"
+                                                     ToolTip="以列表方式展示文件状态" />
+                                        <RadioButton Content="文件树" GroupName="StatusViewMode"
+                                                     Style="{StaticResource ViewModeRadio}"
+                                                     IsChecked="{Binding IsStatusTreeView, Mode=TwoWay}"
+                                                     ToolTip="按目录树展示文件状态，勾选目录可批量勾选其下文件" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding SelectedRepositoryTitle}"
+                                               Style="{StaticResource MutedText}"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" />
+                                </DockPanel>
                                 <Border DockPanel.Dock="Top" Background="#F8FAFC" BorderBrush="{StaticResource BorderBrush}"
                                         BorderThickness="1" CornerRadius="4" Padding="6,4" Margin="0,0,0,6">
                                     <Grid>
@@ -147,55 +227,135 @@
                                                    Margin="0,4,0,0" />
                                     </Grid>
                                 </Border>
-                                <DataGrid ItemsSource="{Binding StatusView}"
-                                          SelectedItem="{Binding SelectedStatusEntry}"
-                                          IsReadOnly="False"
-                                          SelectionMode="Extended"
-                                          EnableRowVirtualization="True">
-                                    <DataGrid.InputBindings>
-                                        <MouseBinding Gesture="LeftDoubleClick" Command="{Binding OpenFileDiffCommand}" />
-                                    </DataGrid.InputBindings>
-                                    <DataGrid.RowStyle>
-                                        <Style TargetType="DataGridRow">
-                                            <Setter Property="Foreground" Value="#111827" />
-                                            <Setter Property="ToolTip" Value="{Binding FullPath}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Kind}" Value="Modified">
-                                                    <Setter Property="Foreground" Value="#B45309" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding Kind}" Value="Added">
-                                                    <Setter Property="Foreground" Value="#047857" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding Kind}" Value="Deleted">
-                                                    <Setter Property="Foreground" Value="#DC2626" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding Kind}" Value="Missing">
-                                                    <Setter Property="Foreground" Value="#DC2626" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding Kind}" Value="Conflicted">
-                                                    <Setter Property="Foreground" Value="#DC2626" />
-                                                    <Setter Property="FontWeight" Value="Bold" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding Kind}" Value="Unversioned">
-                                                    <Setter Property="Foreground" Value="#6B7280" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </DataGrid.RowStyle>
-                                    <DataGrid.Columns>
-                                        <DataGridTemplateColumn Width="40" Header="选">
-                                            <DataGridTemplateColumn.CellTemplate>
-                                                <DataTemplate>
-                                                    <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"
-                                                              HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                </DataTemplate>
-                                            </DataGridTemplateColumn.CellTemplate>
-                                        </DataGridTemplateColumn>
-                                        <DataGridTextColumn Header="状态" Width="80" Binding="{Binding StatusText}" IsReadOnly="True" />
-                                        <DataGridTextColumn Header="路径" Width="*" Binding="{Binding RelativePath}" IsReadOnly="True" />
-                                        <DataGridTextColumn Header="修订" Width="70" Binding="{Binding RevisionText}" IsReadOnly="True" />
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                <Grid>
+                                    <Grid Visibility="{Binding IsStatusListView, Converter={StaticResource BoolToVisibility}}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" MinHeight="90" />
+                                            <RowDefinition Height="6" />
+                                            <RowDefinition Height="*" MinHeight="80" />
+                                        </Grid.RowDefinitions>
+
+                                        <GroupBox Grid.Row="0" Header="{Binding TrackedStatusHeader}"
+                                                  BorderBrush="{StaticResource BorderBrush}" Padding="1" Margin="0">
+                                            <DataGrid x:Name="TrackedStatusGrid" ItemsSource="{Binding TrackedStatusView}"
+                                                      SelectedItem="{Binding SelectedStatusEntry}"
+                                                      Style="{StaticResource StatusDataGrid}"
+                                                      SelectionChanged="StatusGrid_SelectionChanged"
+                                                      MouseDoubleClick="StatusGrid_MouseDoubleClick">
+                                                <DataGrid.Columns>
+                                                    <DataGridTemplateColumn Width="40" Header="选">
+                                                        <DataGridTemplateColumn.CellTemplate>
+                                                            <DataTemplate>
+                                                                <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"
+                                                                          PreviewMouseLeftButtonDown="StatusCheckBox_PreviewMouseLeftButtonDown"
+                                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            </DataTemplate>
+                                                        </DataGridTemplateColumn.CellTemplate>
+                                                    </DataGridTemplateColumn>
+                                                    <DataGridTextColumn Header="状态" Width="80" Binding="{Binding StatusText}" IsReadOnly="True" />
+                                                    <DataGridTextColumn Header="路径" Width="*" Binding="{Binding RelativePath}" IsReadOnly="True" />
+                                                    <DataGridTextColumn Header="修订" Width="70" Binding="{Binding RevisionText}" IsReadOnly="True" />
+                                                </DataGrid.Columns>
+                                            </DataGrid>
+                                        </GroupBox>
+
+                                        <GridSplitter Grid.Row="1" Height="6" HorizontalAlignment="Stretch"
+                                                      Background="Transparent" />
+
+                                        <GroupBox Grid.Row="2" Header="{Binding UntrackedStatusHeader}"
+                                                  BorderBrush="{StaticResource BorderBrush}" Padding="1" Margin="0">
+                                            <DataGrid x:Name="UntrackedStatusGrid" ItemsSource="{Binding UntrackedStatusView}"
+                                                      SelectedItem="{Binding SelectedStatusEntry}"
+                                                      Style="{StaticResource StatusDataGrid}"
+                                                      SelectionChanged="StatusGrid_SelectionChanged"
+                                                      MouseDoubleClick="StatusGrid_MouseDoubleClick">
+                                                <DataGrid.Columns>
+                                                    <DataGridTemplateColumn Width="40" Header="选">
+                                                        <DataGridTemplateColumn.CellTemplate>
+                                                            <DataTemplate>
+                                                                <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"
+                                                                          PreviewMouseLeftButtonDown="StatusCheckBox_PreviewMouseLeftButtonDown"
+                                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            </DataTemplate>
+                                                        </DataGridTemplateColumn.CellTemplate>
+                                                    </DataGridTemplateColumn>
+                                                    <DataGridTextColumn Header="状态" Width="80" Binding="{Binding StatusText}" IsReadOnly="True" />
+                                                    <DataGridTextColumn Header="路径" Width="*" Binding="{Binding RelativePath}" IsReadOnly="True" />
+                                                    <DataGridTextColumn Header="修订" Width="70" Binding="{Binding RevisionText}" IsReadOnly="True" />
+                                                </DataGrid.Columns>
+                                            </DataGrid>
+                                        </GroupBox>
+                                    </Grid>
+
+                                    <TreeView ItemsSource="{Binding StatusTree}"
+                                              BorderBrush="{StaticResource BorderBrush}"
+                                              Background="{StaticResource PanelBrush}"
+                                              VirtualizingStackPanel.IsVirtualizing="True"
+                                              VirtualizingStackPanel.VirtualizationMode="Recycling"
+                                              Visibility="{Binding IsStatusTreeView, Converter={StaticResource BoolToVisibility}}"
+                                              SelectedItemChanged="StatusTree_SelectedItemChanged"
+                                              MouseDoubleClick="StatusTree_MouseDoubleClick">
+                                        <TreeView.ItemContainerStyle>
+                                            <Style TargetType="TreeViewItem">
+                                                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                                                <Setter Property="Padding" Value="2,1" />
+                                            </Style>
+                                        </TreeView.ItemContainerStyle>
+                                        <TreeView.ItemTemplate>
+                                            <HierarchicalDataTemplate DataType="{x:Type vm:StatusTreeNodeViewModel}"
+                                                                      ItemsSource="{Binding Children}">
+                                                <DockPanel ToolTip="{Binding ToolTip}">
+                                                    <CheckBox x:Name="NodeCheckBox"
+                                                              IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                                              VerticalAlignment="Center" Margin="0,0,6,0" />
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding StatusText}"
+                                                               Width="70" TextAlignment="Right"
+                                                               Style="{StaticResource MutedText}"
+                                                               VerticalAlignment="Center" Margin="8,0,4,0" />
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding RevisionText}"
+                                                               Width="64" TextAlignment="Right"
+                                                               Style="{StaticResource MutedText}"
+                                                               VerticalAlignment="Center" />
+                                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}"
+                                                               FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                                               Foreground="#4B5563" VerticalAlignment="Center"
+                                                               Margin="0,0,6,0" />
+                                                    <TextBlock x:Name="NodeName" Text="{Binding Name}"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               VerticalAlignment="Center" />
+                                                </DockPanel>
+                                                <HierarchicalDataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding IsGroup}" Value="True">
+                                                        <Setter TargetName="NodeCheckBox" Property="Visibility" Value="Collapsed" />
+                                                        <Setter TargetName="NodeName" Property="FontWeight" Value="Bold" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsDirectory}" Value="True">
+                                                        <Setter TargetName="NodeName" Property="FontWeight" Value="SemiBold" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Kind}" Value="Modified">
+                                                        <Setter TargetName="NodeName" Property="Foreground" Value="#B45309" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Kind}" Value="Added">
+                                                        <Setter TargetName="NodeName" Property="Foreground" Value="#047857" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Kind}" Value="Deleted">
+                                                        <Setter TargetName="NodeName" Property="Foreground" Value="#DC2626" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Kind}" Value="Missing">
+                                                        <Setter TargetName="NodeName" Property="Foreground" Value="#DC2626" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Kind}" Value="Conflicted">
+                                                        <Setter TargetName="NodeName" Property="Foreground" Value="#DC2626" />
+                                                        <Setter TargetName="NodeName" Property="FontWeight" Value="Bold" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Kind}" Value="Unversioned">
+                                                        <Setter TargetName="NodeName" Property="Foreground" Value="#6B7280" />
+                                                    </DataTrigger>
+                                                </HierarchicalDataTemplate.Triggers>
+                                            </HierarchicalDataTemplate>
+                                        </TreeView.ItemTemplate>
+                                    </TreeView>
+                                </Grid>
                             </DockPanel>
                         </TabItem>
 
