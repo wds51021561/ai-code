@@ -5,12 +5,20 @@ namespace SvnManager.App.ViewModels;
 
 public partial class StatusEntryViewModel : ObservableObject
 {
-    public StatusEntryViewModel(SvnStatusEntry model)
+    public StatusEntryViewModel(SvnStatusEntry model, bool isIgnoredByGit = false, bool isDirectory = false)
     {
         Model = model;
+        IsIgnoredByGit = isIgnoredByGit;
+        IsDirectory = isDirectory;
     }
 
     public SvnStatusEntry Model { get; }
+
+    /// <summary>是否命中工作副本根目录 .gitignore（仅用于界面过滤）。</summary>
+    public bool IsIgnoredByGit { get; }
+
+    /// <summary>是否为文件夹，文件状态列表不展示文件夹条目。</summary>
+    public bool IsDirectory { get; }
 
     [ObservableProperty]
     private bool _isSelected;

@@ -223,50 +223,6 @@ public sealed class SvnRepositoryService
         }
     }
 
-    public async Task SetIgnoreAsync(
-        RepoConfig repository,
-        IEnumerable<string> patterns,
-        Action<string>? log = null,
-        CancellationToken cancellationToken = default)
-    {
-        var ignoreFile = Path.Combine(_paths.TempDirectory, $"ignore-{Guid.NewGuid():N}.txt");
-        await File.WriteAllLinesAsync(ignoreFile, patterns, Utf8NoBom, cancellationToken).ConfigureAwait(false);
-        try
-        {
-            await ExecuteAsync(
-                repository.Id,
-                SvnCommandBuilder.PropSetIgnore(repository.WorkingCopyPath, ignoreFile),
-                repository.WorkingCopyPath,
-                log,
-                cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            TryDelete(ignoreFile);
-        }
-    }
-
-    public async Task<string> GetIgnoreAsync(
-        RepoConfig repository,
-        Action<string>? log = null,
-        CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var result = await ExecuteAsync(
-                repository.Id,
-                SvnCommandBuilder.PropGetIgnore(repository.WorkingCopyPath),
-                repository.WorkingCopyPath,
-                log,
-                cancellationToken).ConfigureAwait(false);
-            return result.StandardOutput;
-        }
-        catch (SvnCommandException)
-        {
-            return string.Empty;
-        }
-    }
-
     /// <summary>
     /// 使用 svnversion 获取工作副本整体版本（根目录的 BASE 可能停在较低版本，不能代表整个工作副本）。
     /// </summary>

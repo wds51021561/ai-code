@@ -1,6 +1,9 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Text;
+using System.Windows;
+using System.Windows.Data;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -12,18 +15,6 @@ namespace SvnManager.App.ViewModels;
 public partial class MainViewModel : ObservableObject
 {
     private const int MaxOutputLines = 4000;
-
-    private static readonly string[] DefaultIgnorePatterns =
-    [
-        ".git",
-        ".idea",
-        ".vscode",
-        "bin",
-        "obj",
-        "node_modules",
-        "dist",
-        "*.log",
-    ];
 
     private readonly RepoStore _repoStore;
     private readonly SettingsStore _settingsStore;
@@ -55,6 +46,14 @@ public partial class MainViewModel : ObservableObject
         _paths = paths;
         _dialogs = dialogs;
 
+        StatusView = CollectionViewSource.GetDefaultView(StatusEntries);
+        StatusView.Filter = item =>
+            item is StatusEntryViewModel entry
+            && !entry.IsDirectory
+            && !StatusFilter.IsGitIgnoreFile(entry.RelativePath)
+            && StatusFilter.Matches(entry.RelativePath, StatusKeyword, StatusExtensionFilter)
+            && (!UseGitIgnoreFilter || !entry.IsIgnoredByGit);
+
         _settings = settingsStore.Load();
         ApplySettings();
         LoadCommitHistory();
@@ -81,6 +80,9 @@ public partial class MainViewModel : ObservableObject
     public ObservableCollection<RepoViewModel> Repositories { get; } = [];
 
     public ObservableCollection<StatusEntryViewModel> StatusEntries { get; } = [];
+
+    /// <summary>状态列表的过滤视图，DataGrid 绑定该视图，提交/还原等操作也只作用于可见项。</summary>
+    public ICollectionView StatusView { get; }
 
     public ObservableCollection<LogItemViewModel> LogEntries { get; } = [];
 
@@ -116,6 +118,55 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private int _selectedTabIndex;
 
+    [ObservableProperty]
+    private string _statusKeyword = string.Empty;
+
+    [ObservableProperty]
+    private string _statusExtensionFilter = string.Empty;
+
+    [ObservableProperty]
+    private bool _useGitIgnoreFilter = true;
+
+    [ObservableProperty]
+    private bool _isOutputVisible;
+
+    [ObservableProperty]
+    private GridLength _outputRowHeight = new(0);
+
+    [ObservableProperty]
+    private bool _hasOutputError;
+
+    private double _lastOutputRowHeight = 190;
+
+    public string OutputToggleText =>
+        IsOutputVisible ? "输出 ▾" : HasOutputError ? "输出 ▴ ●" : "输出 ▴";
+
+    public bool IsStatusFilterActive =>
+        !string.IsNullOrWhiteSpace(StatusKeyword)
+        || !string.IsNullOrWhiteSpace(StatusExtensionFilter)
+        || (UseGitIgnoreFilter && StatusEntries.Any(entry => entry.IsIgnoredByGit));
+
+    public string StatusFilterSummary
+    {
+        get
+        {
+            var files = StatusEntries
+                .Where(entry => !entry.IsDirectory && !StatusFilter.IsGitIgnoreFile(entry.RelativePath))
+                .ToList();
+            var total = files.Count;
+            var ignored = UseGitIgnoreFilter ? files.Count(entry => entry.IsIgnoredByGit) : 0;
+            if (!IsStatusFilterActive)
+            {
+                return $"共 {total} 项";
+            }
+
+            var visible = StatusView.Cast<StatusEntryViewModel>().Count();
+            return ignored > 0
+                ? $"显示 {visible} / {total} 项 · .gitignore 隐藏 {ignored} 项"
+                : $"显示 {visible} / {total} 项";
+        }
+    }
+
     public string SelectedRepositoryTitle =>
         SelectedRepository is null ? "未选择仓库" : $"{SelectedRepository.Name}  ·  {SelectedRepository.WorkingCopyPath}";
 
@@ -139,6 +190,7 @@ public partial class MainViewModel : ObservableObject
         LogEntries.Clear();
         OnPropertyChanged(nameof(SelectedRepositoryTitle));
         OnPropertyChanged(nameof(SelectedConflictHint));
+        OnPropertyChanged(nameof(StatusFilterSummary));
 
         if (value is null)
         {
@@ -153,6 +205,41 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedLogPaths));
 
     partial void OnCheckRemoteChanged(bool value) => _ = RefreshSelectedAsync();
+
+    partial void OnStatusKeywordChanged(string value) => ApplyStatusFilter();
+
+    partial void OnStatusExtensionFilterChanged(string value) => ApplyStatusFilter();
+
+    partial void OnUseGitIgnoreFilterChanged(bool value) => ApplyStatusFilter();
+
+    partial void OnIsOutputVisibleChanged(bool value)
+    {
+        if (value)
+        {
+            OutputRowHeight = new GridLength(_lastOutputRowHeight);
+        }
+        else
+        {
+            if (OutputRowHeight.Value > 0)
+            {
+                _lastOutputRowHeight = OutputRowHeight.Value;
+            }
+
+            OutputRowHeight = new GridLength(0);
+        }
+
+        OnPropertyChanged(nameof(OutputToggleText));
+    }
+
+    partial void OnOutputRowHeightChanged(GridLength value)
+    {
+        if (value.Value > 0)
+        {
+            _lastOutputRowHeight = value.Value;
+        }
+    }
+
+    partial void OnHasOutputErrorChanged(bool value) => OnPropertyChanged(nameof(OutputToggleText));
 
     partial void OnSettingsChanged(AppSettings value) => OnPropertyChanged(nameof(SelectedRepositoryTitle));
 
@@ -331,14 +418,14 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        var targets = StatusEntries
+        var targets = StatusView.Cast<StatusEntryViewModel>()
             .Where(entry => entry.IsSelected && !entry.IsUnversioned)
             .Select(entry => entry.FullPath)
             .ToList();
 
         if (targets.Count == 0)
         {
-            _dialogs.ShowInfo("还原", "请先勾选要还原的已纳入版本控制的文件。");
+            _dialogs.ShowInfo("还原", "请先勾选要还原的已纳入版本控制的文件（仅勾选当前可见项）。");
             return;
         }
 
@@ -364,14 +451,14 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        var targets = StatusEntries
+        var targets = StatusView.Cast<StatusEntryViewModel>()
             .Where(entry => entry.IsSelected && entry.CanCommit)
             .Select(entry => entry.FullPath)
             .ToList();
 
         if (targets.Count == 0)
         {
-            _dialogs.ShowInfo("提交", "请先勾选要提交的文件。");
+            _dialogs.ShowInfo("提交", "请先勾选要提交的文件（仅勾选当前可见项）。");
             return;
         }
 
@@ -435,14 +522,14 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        var targets = StatusEntries
+        var targets = StatusView.Cast<StatusEntryViewModel>()
             .Where(entry => entry.IsSelected && entry.IsUnversioned)
             .Select(entry => entry.FullPath)
             .ToList();
 
         if (targets.Count == 0)
         {
-            _dialogs.ShowInfo("纳入版本控制", "请先勾选“未纳入”状态的文件。");
+            _dialogs.ShowInfo("纳入版本控制", "请先勾选“未纳入”状态的文件（仅勾选当前可见项）。");
             return;
         }
 
@@ -450,6 +537,57 @@ public partial class MainViewModel : ObservableObject
         {
             var result = await _svn.AddAsync(repository.Config, targets, AppendOutput, token);
             AppendOutput(result.StandardOutput);
+            await RefreshStatusAsync(repository, false, updateStatusList: true, token);
+        });
+    }
+
+    [RelayCommand]
+    private async Task AddToGitIgnoreAsync()
+    {
+        var repository = SelectedRepository;
+        if (repository is null)
+        {
+            return;
+        }
+
+        var selected = StatusView.Cast<StatusEntryViewModel>()
+            .Where(entry => entry.IsSelected)
+            .ToList();
+
+        if (selected.Count == 0)
+        {
+            _dialogs.ShowInfo("加入 .gitignore", "请先勾选要加入 .gitignore 的文件或目录（仅勾选当前可见项）。");
+            return;
+        }
+
+        var patterns = selected
+            .Select(entry => GitIgnoreFile.BuildPattern(entry.RelativePath, Directory.Exists(entry.FullPath)))
+            .Where(pattern => pattern.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        if (patterns.Count == 0)
+        {
+            _dialogs.ShowInfo("加入 .gitignore", "勾选项没有可写入 .gitignore 的相对路径。");
+            return;
+        }
+
+        var gitIgnorePath = GitIgnoreFile.GetPath(repository.WorkingCopyPath);
+        if (!_dialogs.Confirm(
+                "加入 .gitignore",
+                $"将 {patterns.Count} 条规则写入：\n{gitIgnorePath}\n\n写入并刷新后，匹配项会从状态列表隐藏。是否继续？"))
+        {
+            return;
+        }
+
+        await RunAsync(repository, "加入 .gitignore", async token =>
+        {
+            var added = GitIgnoreFile.AddPatterns(repository.WorkingCopyPath, patterns);
+            AppendOutput(added > 0
+                ? $"已向 .gitignore 追加 {added} 条规则：{gitIgnorePath}"
+                : $".gitignore 已包含所选规则，无需追加：{gitIgnorePath}");
+
+            UseGitIgnoreFilter = true;
             await RefreshStatusAsync(repository, false, updateStatusList: true, token);
         });
     }
@@ -463,10 +601,12 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        var selected = StatusEntries.Where(entry => entry.IsSelected).ToList();
+        var selected = StatusView.Cast<StatusEntryViewModel>()
+            .Where(entry => entry.IsSelected)
+            .ToList();
         if (selected.Count == 0)
         {
-            _dialogs.ShowInfo("删除", "请先勾选要删除的文件。");
+            _dialogs.ShowInfo("删除", "请先勾选要删除的文件（仅勾选当前可见项）。");
             return;
         }
 
@@ -619,7 +759,8 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void SelectAll()
     {
-        foreach (var entry in StatusEntries.Where(entry => entry.CanCommit || entry.IsUnversioned))
+        foreach (var entry in StatusView.Cast<StatusEntryViewModel>()
+                     .Where(entry => entry.CanCommit || entry.IsUnversioned))
         {
             entry.IsSelected = true;
         }
@@ -635,28 +776,22 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task InitializeIgnoreAsync()
+    private void ClearStatusFilter()
     {
-        var repository = SelectedRepository;
-        if (repository is null)
-        {
-            return;
-        }
+        StatusKeyword = string.Empty;
+        StatusExtensionFilter = string.Empty;
+    }
 
-        if (!_dialogs.Confirm(
-                "初始化忽略规则",
-                "将在工作副本根目录设置 svn:ignore，避免 .git/.idea/bin/obj 等目录被 SVN 误纳入。\n\n是否继续？"))
-        {
-            return;
-        }
+    private void ApplyStatusFilter()
+    {
+        StatusView.Refresh();
+        OnPropertyChanged(nameof(IsStatusFilterActive));
+        OnPropertyChanged(nameof(StatusFilterSummary));
 
-        await RunAsync(repository, "设置 svn:ignore", async token =>
+        if (SelectedStatusEntry is not null && !StatusView.Contains(SelectedStatusEntry))
         {
-            await _svn.SetIgnoreAsync(repository.Config, DefaultIgnorePatterns, AppendOutput, token);
-            var current = await _svn.GetIgnoreAsync(repository.Config, AppendOutput, token);
-            AppendOutput("当前 svn:ignore：" + Environment.NewLine + current);
-            await RefreshStatusAsync(repository, false, updateStatusList: true, token);
-        });
+            SelectedStatusEntry = null;
+        }
     }
 
     [RelayCommand]
@@ -679,10 +814,22 @@ public partial class MainViewModel : ObservableObject
     private void CancelOperation() => _currentCts?.Cancel();
 
     [RelayCommand]
+    private void ToggleOutput()
+    {
+        if (!IsOutputVisible)
+        {
+            HasOutputError = false;
+        }
+
+        IsOutputVisible = !IsOutputVisible;
+    }
+
+    [RelayCommand]
     private void ClearOutput()
     {
         _outputLines.Clear();
         OutputText = string.Empty;
+        HasOutputError = false;
     }
 
     private async Task RefreshStatusAsync(
@@ -725,17 +872,24 @@ public partial class MainViewModel : ObservableObject
                 .Select(entry => entry.FullPath)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+            var gitIgnore = GitIgnoreMatcher.Load(repository.WorkingCopyPath);
+
             SelectedStatusEntry = null;
             StatusEntries.Clear();
             foreach (var status in statuses)
             {
-                StatusEntries.Add(new StatusEntryViewModel(status)
+                var isDirectory = Directory.Exists(status.Path);
+                var isIgnoredByGit = gitIgnore.HasRules
+                    && gitIgnore.IsIgnored(status.RelativePath, isDirectory);
+
+                StatusEntries.Add(new StatusEntryViewModel(status, isIgnoredByGit, isDirectory)
                 {
                     IsSelected = previousSelection.Contains(status.Path),
                 });
             }
 
             OnPropertyChanged(nameof(SelectedConflictHint));
+            OnPropertyChanged(nameof(StatusFilterSummary));
             StatusMessage = $"{repository.Name} 已刷新：{statuses.Count} 项变更";
         }
         finally
@@ -833,6 +987,11 @@ public partial class MainViewModel : ObservableObject
 
         AppendOutput($"[失败] {activity}：{message}");
         FlushOutput();
+        if (!IsOutputVisible)
+        {
+            HasOutputError = true;
+        }
+
         StatusMessage = "失败：" + activity;
         _dialogs.ShowError(activity + " 失败", message);
     }

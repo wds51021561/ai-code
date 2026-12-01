@@ -12,28 +12,6 @@
         WindowStartupLocation="CenterScreen">
 
     <DockPanel>
-        <ToolBarTray DockPanel.Dock="Top" IsLocked="True" Background="{StaticResource PanelBrush}">
-            <ToolBar>
-                <Button Content="刷新" Command="{Binding RefreshCommand}" ToolTip="刷新当前仓库状态（本地）" />
-                <Button Content="全部刷新" Command="{Binding RefreshAllCommand}" ToolTip="刷新全部仓库状态" />
-                <Separator />
-                <Button Content="更新" Command="{Binding UpdateCommand}" ToolTip="svn update --accept postpone" />
-                <Button Content="提交…" Command="{Binding CommitCommand}" />
-                <Button Content="清理" Command="{Binding CleanupCommand}" ToolTip="解决工作副本锁定" />
-                <Button Content="还原…" Command="{Binding RevertSelectedCommand}" Style="{StaticResource DangerButton}" />
-                <Separator />
-                <Button Content="日志" Command="{Binding LoadLogCommand}" />
-                <Button Content="打开目录" Command="{Binding OpenFolderCommand}" />
-                <Separator />
-                <CheckBox Content="检查服务器" IsChecked="{Binding CheckRemote}" VerticalAlignment="Center"
-                          ToolTip="勾选后使用 svn status -u，会访问服务器" />
-                <Separator />
-                <Button Content="初始化忽略" Command="{Binding InitializeIgnoreCommand}" ToolTip="设置 svn:ignore 排除 .git/.idea/bin/obj 等" />
-                <Button Content="设置…" Command="{Binding OpenSettingsCommand}" />
-                <Button Content="取消" Command="{Binding CancelOperationCommand}" />
-            </ToolBar>
-        </ToolBarTray>
-
         <StatusBar DockPanel.Dock="Bottom" Background="{StaticResource PanelBrush}">
             <StatusBarItem>
                 <TextBlock Text="{Binding StatusMessage}" />
@@ -56,10 +34,23 @@
 
             <DockPanel Grid.Column="0">
                 <TextBlock DockPanel.Dock="Top" Text="仓库" Style="{StaticResource SectionTitle}" />
-                <Border DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="+ 添加" Command="{Binding AddRepositoryCommand}" Style="{StaticResource PrimaryButton}" />
-                        <Button Content="移除" Command="{Binding RemoveRepositoryCommand}" Style="{StaticResource DangerButton}" />
+                <Border DockPanel.Dock="Bottom" Margin="0,6,0,0" Padding="4,6,4,2"
+                        Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}"
+                        BorderThickness="1" CornerRadius="4">
+                    <StackPanel>
+                        <WrapPanel>
+                            <Button Content="刷新" Command="{Binding RefreshCommand}"
+                                    ToolTip="刷新当前仓库状态（本地）" />
+                            <Button Content="全部刷新" Command="{Binding RefreshAllCommand}"
+                                    ToolTip="刷新全部仓库状态" />
+                            <CheckBox Content="检查服务器" IsChecked="{Binding CheckRemote}"
+                                      VerticalAlignment="Center" Margin="6,0,2,0"
+                                      ToolTip="勾选后使用 svn status -u，会访问服务器" />
+                        </WrapPanel>
+                        <WrapPanel Margin="0,4,0,0">
+                            <Button Content="+ 添加" Command="{Binding AddRepositoryCommand}" Style="{StaticResource PrimaryButton}" />
+                            <Button Content="移除" Command="{Binding RemoveRepositoryCommand}" Style="{StaticResource DangerButton}" />
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
                 <ListBox ItemsSource="{Binding Repositories}"
@@ -106,8 +97,9 @@
                 <Grid Grid.Column="0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*" MinHeight="240" />
-                        <RowDefinition Height="6" />
-                        <RowDefinition Height="190" MinHeight="100" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="{Binding OutputRowHeight, Mode=TwoWay}" />
                     </Grid.RowDefinitions>
 
                     <TabControl Grid.Row="0" SelectedIndex="{Binding SelectedTabIndex}" Background="{StaticResource PanelBrush}">
@@ -115,7 +107,47 @@
                             <DockPanel Margin="6">
                                 <TextBlock DockPanel.Dock="Top" Text="{Binding SelectedRepositoryTitle}"
                                            Style="{StaticResource MutedText}" Margin="2,0,2,6" TextTrimming="CharacterEllipsis" />
-                                <DataGrid ItemsSource="{Binding StatusEntries}"
+                                <Border DockPanel.Dock="Top" Background="#F8FAFC" BorderBrush="{StaticResource BorderBrush}"
+                                        BorderThickness="1" CornerRadius="4" Padding="6,4" Margin="0,0,0,6">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="关键字"
+                                                   Style="{StaticResource MutedText}" VerticalAlignment="Center"
+                                                   Margin="2,0,6,0" />
+                                        <TextBox Grid.Row="0" Grid.Column="1" MinWidth="100"
+                                                 Text="{Binding StatusKeyword, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="按文件名或相对路径过滤，多个关键字用空格或分号分隔（需同时匹配）；留空不过滤" />
+                                        <TextBlock Grid.Row="0" Grid.Column="2" Text="扩展名"
+                                                   Style="{StaticResource MutedText}" VerticalAlignment="Center"
+                                                   Margin="10,0,6,0" />
+                                        <TextBox Grid.Row="0" Grid.Column="3"
+                                                 Text="{Binding StatusExtensionFilter, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="按扩展名过滤，多个用逗号、分号或空格分隔，例如：cs xaml 或 *.cs;*.xaml；输入 noext 匹配无扩展名文件；留空不过滤" />
+                                        <Button Grid.Row="0" Grid.Column="4" Content="清除" Padding="8,1"
+                                                Margin="6,0,0,0"
+                                                Command="{Binding ClearStatusFilterCommand}"
+                                                ToolTip="清除关键字与扩展名过滤" />
+                                        <CheckBox Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+                                                  Content="按 .gitignore 过滤" Margin="2,4,0,0"
+                                                  IsChecked="{Binding UseGitIgnoreFilter}"
+                                                  ToolTip="读取当前仓库根目录的 .gitignore，隐藏匹配的文件；仅影响界面显示，不修改 SVN 属性" />
+                                        <TextBlock Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3"
+                                                   Text="{Binding StatusFilterSummary}" Style="{StaticResource MutedText}"
+                                                   HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                   Margin="0,4,0,0" />
+                                    </Grid>
+                                </Border>
+                                <DataGrid ItemsSource="{Binding StatusView}"
                                           SelectedItem="{Binding SelectedStatusEntry}"
                                           IsReadOnly="False"
                                           SelectionMode="Extended"
@@ -206,9 +238,38 @@
                         </TabItem>
                     </TabControl>
 
-                    <GridSplitter Grid.Row="1" Height="6" HorizontalAlignment="Stretch" Background="Transparent" />
+                    <Border Grid.Row="1" Background="{StaticResource PanelBrush}"
+                            BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                            CornerRadius="4" Padding="4" Margin="0,6,0,0">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="{Binding OutputToggleText}"
+                                    Command="{Binding ToggleOutputCommand}" MinWidth="78" Height="26"
+                                    VerticalAlignment="Center" Margin="6,2,2,2"
+                                    ToolTip="显示或隐藏输出面板（默认隐藏）" />
+                            <WrapPanel>
+                                <Button Content="更新" Command="{Binding UpdateCommand}"
+                                        ToolTip="svn update --accept postpone" />
+                                <Button Content="加入 .gitignore" Command="{Binding AddToGitIgnoreCommand}"
+                                        ToolTip="将勾选的文件/目录路径批量追加到仓库根目录 .gitignore" />
+                                <Button Content="提交…" Command="{Binding CommitCommand}" />
+                                <Button Content="清理" Command="{Binding CleanupCommand}"
+                                        ToolTip="解决工作副本锁定" />
+                                <Button Content="还原…" Command="{Binding RevertSelectedCommand}"
+                                        Style="{StaticResource DangerButton}" />
+                                <Button Content="日志" Command="{Binding LoadLogCommand}" />
+                                <Button Content="打开目录" Command="{Binding OpenFolderCommand}" />
+                                <Button Content="设置…" Command="{Binding OpenSettingsCommand}" />
+                                <Button Content="取消" Command="{Binding CancelOperationCommand}"
+                                        IsEnabled="{Binding IsBusy}" />
+                            </WrapPanel>
+                        </DockPanel>
+                    </Border>
 
-                    <GroupBox Grid.Row="2" Header="输出" Margin="0,0,0,0">
+                    <GridSplitter Grid.Row="2" Height="6" HorizontalAlignment="Stretch" Background="Transparent"
+                                  Visibility="{Binding IsOutputVisible, Converter={StaticResource BoolToVisibility}}" />
+
+                    <GroupBox Grid.Row="3" Header="输出" Margin="0,0,0,0"
+                              Visibility="{Binding IsOutputVisible, Converter={StaticResource BoolToVisibility}}">
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="清空" Command="{Binding ClearOutputCommand}"
                                     VerticalAlignment="Top" HorizontalAlignment="Right" Margin="2" />

@@ -135,22 +135,4 @@ public static class SvnCommandBuilder
         revision,
         path,
     ];
-
-    public static List<string> PropSetIgnore(string path, string ignoreFile) =>
-    [
-        "propset",
-        "svn:ignore",
-        "--encoding",
-        "UTF-8",
-        "-F",
-        ignoreFile,
-        path,
-    ];
-
-    public static List<string> PropGetIgnore(string path) =>
-    [
-        "propget",
-        "svn:ignore",
-        path,
-    ];
 }

@@ -8,14 +8,16 @@
 | --- | --- |
 | 多仓库工作区 | 左侧仓库树，显示版本、待提交数、冲突数；支持全部刷新 |
 | 状态查看 | `svn status` 本地快速刷新；可选 `-u` 检查服务器 |
+| 软件级过滤 | 按文件名/路径关键字、扩展名过滤状态列表；文件夹与 `.gitignore` 文件固定不显示；只影响界面显示，提交/还原等操作仅作用于可见项 |
+| .gitignore 过滤 | 自动读取仓库根目录下的 `.gitignore` 并隐藏匹配文件（默认开启，可在过滤栏关闭） |
 | 更新 | `svn update --accept postpone`，冲突不中断批量更新 |
 | 提交 | 逐文件勾选、提交说明历史/模板、`-r HEAD:1` 日志 |
 | 清理 | `svn cleanup`，解决 working copy locked |
 | 还原 | `svn revert`（二次确认） |
 | 冲突处理 | 冲突汇总，一键调起 TortoiseMerge 三方合并，完成后 `svn resolve --accept working` |
 | 提交日志 | 列表 + 变更路径，双击查看版本差异（TortoiseProc） |
-| 纳入版本控制 | 对未纳入文件执行 `svn add` |
-| 初始化忽略 | 一键设置 `svn:ignore`，排除 `.git/.idea/bin/obj/node_modules/dist` |
+| 纳入版本控制 | 对勾选的未纳入文件批量执行 `svn add` |
+| 写入 .gitignore | 勾选文件/目录后，把相对路径批量追加到仓库根目录 `.gitignore`，并自动刷新过滤结果 |
 | 认证 | 首次失败弹窗，Windows DPAPI 加密保存在本机 |
 | 安全 | 所有命令 `--non-interactive`，密码在日志中打码，绝不操作 `.git` |
 
@@ -56,17 +58,14 @@ dotnet publish svn_manager/src/SvnManager.App/SvnManager.App.csproj `
 1. 点击「+ 添加」，选择 SVN 工作副本根目录（包含 `.svn` 的目录）。
 2. 如服务器需要认证，弹窗输入账号密码（DPAPI 加密保存）。
 3. 选中仓库 → 「刷新」查看状态 → 勾选文件 → 填写说明 → 「提交选中文件」。
-4. 建议先执行一次「初始化忽略」，避免 `.git`、IDE 目录被 SVN 误纳入。
 
 ## 与 IDEA / Git 混用的去冲突配置（重要）
 
 同一目录同时存在 `.git` 和 `.svn` 时，IDEA 会同时识别两套 VCS，这是历史冲突的根源。彻底解决：
 
 1. **IDEA 只保留 Git**：`Settings → Version Control → Directory Mappings` 删除 SVN 映射（或修改 `.idea/vcs.xml`，只保留 `<mapping directory="$PROJECT_DIR$" vcs="Git" />`）。
-2. **SVN 忽略 Git 产物**：在本工具点击「初始化忽略」，等效于在根目录执行
-   `svn propset svn:ignore -F ignore.txt .`（工具内置列表：`.git`、`.idea`、`.vscode`、`bin`、`obj`、`node_modules`、`dist`、`*.log`）。
-3. **Git 忽略 SVN 元数据**：在 git 仓库根 `.gitignore` 追加 `.svn/`。
-4. 之后所有 SVN 操作只在本工具中进行，IDEA 内只做 Git 操作。
+2. **Git 忽略 SVN 元数据**：在 git 仓库根 `.gitignore` 追加 `.svn/`。
+3. 之后所有 SVN 操作只在本工具中进行，IDEA 内只做 Git 操作。
 
 ## 常见问题
 
@@ -94,6 +93,9 @@ svn_manager/
   tests/SvnManager.Tests/
     SvnCommandBuilderTests  参数构建
     SvnXmlParserTests       XML 解析
+    StatusFilterTests       软件级过滤
+    GitIgnoreMatcherTests   .gitignore 规则匹配
+    GitIgnoreFileTests      .gitignore 规则写入
     SvnIntegrationTests     真实 svn 往返
 ```
 
