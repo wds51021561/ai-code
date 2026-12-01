@@ -107,6 +107,26 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    /// <summary>双击提交日志中的版本行，打开该版本相对上一版本的差异。</summary>
+    private void LogGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left)
+        {
+            return;
+        }
+
+        var row = FindAncestor<DataGridRow>(e.OriginalSource as DependencyObject);
+        if (row?.Item is not LogItemViewModel log
+            || DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.SelectedLogEntry = log;
+        viewModel.OpenRevisionDiffFor(log);
+        e.Handled = true;
+    }
+
     /// <summary>双击文件树中的文件节点，打开该文件的差异比较。</summary>
     private void StatusTree_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {

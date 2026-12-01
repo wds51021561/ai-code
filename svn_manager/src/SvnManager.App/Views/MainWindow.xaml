@@ -114,6 +114,18 @@
                                  Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
                     <TextBlock Text="{Binding SelectedRepository.RevisionText}" FontSize="12"
                                FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <ToggleButton IsChecked="{Binding IsNightMode}"
+                                  MinHeight="24" MinWidth="0" Padding="7,2" Margin="12,0,0,0"
+                                  VerticalAlignment="Center" Cursor="Hand"
+                                  AutomationProperties.Name="夜间模式"
+                                  ToolTip="切换深色 / 浅色主题（夜间模式）">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="{DynamicResource SymbolThemeFontFamily}"
+                                       Text="&#xE708;" FontSize="12"
+                                       VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <TextBlock Text="夜间模式" FontSize="12" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
                 </StackPanel>
                 <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource MutedText}"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -441,16 +453,15 @@
                                 <DataGrid Grid.Row="0" ItemsSource="{Binding LogEntries}"
                                           SelectedItem="{Binding SelectedLogEntry}"
                                           AutoGenerateColumns="False"
+                                          IsReadOnly="True"
                                           HeadersVisibility="Column"
                                           EnableRowVirtualization="True"
                                           VirtualizingPanel.VirtualizationMode="Recycling"
                                           RowHeight="32" ColumnHeaderHeight="36"
                                           GridLinesVisibility="Horizontal"
                                           HorizontalGridLinesBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
-                                          Background="Transparent" BorderThickness="0">
-                                    <DataGrid.InputBindings>
-                                        <MouseBinding Gesture="LeftDoubleClick" Command="{Binding OpenRevisionDiffCommand}" />
-                                    </DataGrid.InputBindings>
+                                          Background="Transparent" BorderThickness="0"
+                                          MouseDoubleClick="LogGrid_MouseDoubleClick">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="版本" Width="80" Binding="{Binding RevisionText}" />
                                         <DataGridTextColumn Header="作者" Width="110" Binding="{Binding Author}" />
@@ -537,7 +548,9 @@
                                      VerticalScrollBarVisibility="Auto"
                                      HorizontalScrollBarVisibility="Auto"
                                      Padding="10"
-                                     Background="#0F172A" Foreground="#E5E7EB" BorderThickness="0" />
+                                     Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                                     Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                     BorderThickness="0" />
                         </DockPanel>
                     </Border>
                 </Grid>

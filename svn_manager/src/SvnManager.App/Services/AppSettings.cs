@@ -16,6 +16,9 @@ public sealed class AppSettings
 
     public string CommitMessageTemplate { get; set; } = string.Empty;
 
+    /// <summary>夜间模式：使用 Fluent 深色主题。</summary>
+    public bool NightMode { get; set; }
+
     public List<string> CommitHistory { get; set; } = [];
 }
 

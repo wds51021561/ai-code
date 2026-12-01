@@ -20,6 +20,7 @@ public partial class SettingsDialog : Window
         LogLimitBox.Text = current.LogEntryLimit.ToString(CultureInfo.InvariantCulture);
         AutoRefreshBox.Text = current.AutoRefreshSeconds.ToString(CultureInfo.InvariantCulture);
         TemplateBox.Text = current.CommitMessageTemplate;
+        NightModeBox.IsChecked = current.NightMode;
     }
 
     public AppSettings? Result { get; private set; }
@@ -63,6 +64,7 @@ public partial class SettingsDialog : Window
             AutoRefreshSeconds = ParseInt(AutoRefreshBox.Text, _current.AutoRefreshSeconds, 0, 86400),
             CommitMessageTemplate = TemplateBox.Text,
             ShowRemoteStatusByDefault = _current.ShowRemoteStatusByDefault,
+            NightMode = NightModeBox.IsChecked == true,
         };
 
         if (Result.AutoRefreshSeconds > 0 && Result.AutoRefreshSeconds < 10)

@@ -61,6 +61,10 @@ public partial class MainViewModel : ObservableObject
 
         _settings = settingsStore.Load();
         ApplySettings();
+
+        // 在创建主窗口前应用主题，避免启动时先显示浅色再切换成深色。
+        _isNightMode = _settings.NightMode;
+        ThemeManager.Apply(_isNightMode);
         LoadCommitHistory();
 
         foreach (var config in _repoStore.Load())
@@ -134,6 +138,10 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isStatusTreeView;
+
+    /// <summary>夜间模式（Fluent 深色主题），与 <see cref="AppSettings.NightMode"/> 同步并持久化。</summary>
+    [ObservableProperty]
+    private bool _isNightMode;
 
     /// <summary>与 <see cref="IsStatusTreeView"/> 互补，供视图切换按钮双向绑定。</summary>
     public bool IsStatusListView
@@ -255,6 +263,13 @@ public partial class MainViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IsStatusListView));
         RebuildStatusTree();
+    }
+
+    partial void OnIsNightModeChanged(bool value)
+    {
+        ThemeManager.Apply(value);
+        Settings.NightMode = value;
+        _settingsStore.Save(Settings);
     }
 
     partial void OnIsOutputVisibleChanged(bool value)
@@ -753,10 +768,12 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void OpenRevisionDiff()
+    private void OpenRevisionDiff() => OpenRevisionDiffFor(SelectedLogEntry);
+
+    /// <summary>打开指定日志版本的差异比较，供日志列表双击或命令调用。</summary>
+    public void OpenRevisionDiffFor(LogItemViewModel? log)
     {
         var repository = SelectedRepository;
-        var log = SelectedLogEntry;
         if (repository is null || log is null)
         {
             return;
@@ -905,6 +922,11 @@ public partial class MainViewModel : ObservableObject
         Settings = updated;
         _settingsStore.Save(updated);
         ApplySettings();
+        if (IsNightMode != updated.NightMode)
+        {
+            IsNightMode = updated.NightMode;
+        }
+
         ConfigureAutoRefresh();
         AppendOutput("设置已保存。");
     }
