@@ -23,6 +23,7 @@
 | 写入 .gitignore | 勾选文件/目录后，把相对路径批量追加到仓库根目录 `.gitignore`，并自动刷新过滤结果 |
 | 认证 | 首次失败弹窗，Windows DPAPI 加密保存在本机 |
 | 安全 | 所有命令 `--non-interactive`，密码在日志中打码，绝不操作 `.git` |
+| 界面 | .NET 10 内置 Fluent 主题（浅色）+ 卡片式布局；不引入第三方 UI 库，状态列表/文件树保持虚拟化 |
 
 ## 环境要求
 
@@ -91,6 +92,7 @@ svn_manager/
   src/SvnManager.App/
     Models/      数据模型（仓库、状态、日志、错误）
     Services/    SvnCli 进程封装、XML 解析、命令构建、配置/凭据存储、Tortoise 集成
+    Themes/      基于 .NET 10 Fluent 的应用级样式（卡片、按钮、紧凑控件）
     ViewModels/  MVVM（CommunityToolkit.Mvvm）
     Views/       主窗口与对话框
   tests/SvnManager.Tests/
@@ -108,3 +110,6 @@ svn_manager/
 - 只调用 `svn.exe` / `svnversion.exe` / `TortoiseMerge.exe` / `TortoiseProc.exe`，不实现 SVN 协议。
 - 读取一律使用 `--xml`，不解析本地化的人类可读输出。
 - 不自动 `svn add` 未勾选文件，不删除未勾选文件，所有破坏性操作二次确认。
+- 界面主题基于 .NET 10 自带 Fluent，不引入 WPF-UI 等第三方 UI 库；对 Fluent 控件的显式样式必须 `BasedOn` 主题样式，否则会回退到旧版 Aero2 模板。
+- 当前固定浅色 Fluent（`App.xaml` 的 `ThemeMode="Light"`）；切换深色前需把输出面板等剩余硬编码颜色替换为 Fluent 资源。
+- 状态列表与文件树保持行虚拟化；行模板内不使用阴影、模糊或逐行动画，避免大数据量下滚动性能下降。
