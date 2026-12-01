@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window x:Class="SvnManager.App.Views.SettingsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="设置" Width="640" Height="520"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        ShowInTaskbar="False">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,10">
+            <TextBlock Text="svn.exe 路径（留空自动探测）" FontWeight="SemiBold" />
+            <DockPanel Margin="0,4,0,0">
+                <Button DockPanel.Dock="Right" Content="浏览…" Click="OnBrowseSvn" Margin="6,0,0,0" />
+                <TextBox x:Name="SvnPathBox" />
+            </DockPanel>
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Margin="0,0,0,10">
+            <TextBlock Text="TortoiseMerge.exe 路径（留空自动探测）" FontWeight="SemiBold" />
+            <DockPanel Margin="0,4,0,0">
+                <Button DockPanel.Dock="Right" Content="浏览…" Click="OnBrowseMerge" Margin="6,0,0,0" />
+                <TextBox x:Name="MergePathBox" />
+            </DockPanel>
+        </StackPanel>
+
+        <Grid Grid.Row="2" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="命令超时（分钟）" FontWeight="SemiBold" />
+                <TextBox x:Name="TimeoutBox" Margin="0,4,0,0" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="日志显示条数" FontWeight="SemiBold" />
+                <TextBox x:Name="LogLimitBox" Margin="0,4,0,0" />
+            </StackPanel>
+        </Grid>
+
+        <StackPanel Grid.Row="3" Margin="0,0,0,10">
+            <TextBlock Text="自动刷新间隔（秒，0 表示关闭，最小 10）" FontWeight="SemiBold" />
+            <TextBox x:Name="AutoRefreshBox" Margin="0,4,0,0" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="4" Margin="0,0,0,10">
+            <TextBlock Text="提交说明模板（选择仓库后自动填入）" FontWeight="SemiBold" />
+            <TextBox x:Name="TemplateBox" Margin="0,4,0,0" Height="80"
+                     AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                     VerticalContentAlignment="Top" />
+        </StackPanel>
+
+        <TextBlock Grid.Row="5" Style="{StaticResource MutedText}" TextWrapping="Wrap"
+                   Text="自动刷新会定期执行 svn status（本地），不会访问服务器；如需检查服务器请手动勾选“检查服务器”后刷新。" />
+
+        <StackPanel Grid.Row="7" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="取消" Width="90" Click="OnCancel" />
+            <Button Content="保存" Width="90" Click="OnOk" Style="{StaticResource PrimaryButton}" />
+        </StackPanel>
+    </Grid>
+</Window>

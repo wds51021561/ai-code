@@ -1,0 +1,24 @@
+# ── .NET 构建产物 ──
+bin/
+obj/
+dist/
+*.user
+*.suo
+*.userprefs
+.vs/
+.vscode/
+
+# ── 测试与覆盖率 ──
+TestResults/
+*.trx
+coverage*.xml
+coverage*.json
+
+# ── 发布产物 ──
+publish/
+*.pdb
+
+# ── 系统文件 ──
+Thumbs.db
+Desktop.ini
+.DS_Store

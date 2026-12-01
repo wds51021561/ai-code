@@ -18,6 +18,16 @@ upscale_webp_gui/models/
 *.part
 *.log
 
+# ── .NET ──
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
+# ── SVN 本地管理目录（工作副本内 Git/SVN 混用时忽略） ──
+.svn/
+
 # ── IDE / 系统 ──
 .idea/
 .vscode/

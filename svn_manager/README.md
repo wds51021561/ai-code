@@ -1,0 +1,104 @@
+# SvnManager · 多仓库 SVN 桌面客户端
+
+独立于 IDE 的 SVN 管理工具：IDEA 只用 Git，SVN 交给它。支持同时管理多个 SVN 工作副本，且不会触碰 `.git`。
+
+## 功能
+
+| 功能 | 说明 |
+| --- | --- |
+| 多仓库工作区 | 左侧仓库树，显示版本、待提交数、冲突数；支持全部刷新 |
+| 状态查看 | `svn status` 本地快速刷新；可选 `-u` 检查服务器 |
+| 更新 | `svn update --accept postpone`，冲突不中断批量更新 |
+| 提交 | 逐文件勾选、提交说明历史/模板、`-r HEAD:1` 日志 |
+| 清理 | `svn cleanup`，解决 working copy locked |
+| 还原 | `svn revert`（二次确认） |
+| 冲突处理 | 冲突汇总，一键调起 TortoiseMerge 三方合并，完成后 `svn resolve --accept working` |
+| 提交日志 | 列表 + 变更路径，双击查看版本差异（TortoiseProc） |
+| 纳入版本控制 | 对未纳入文件执行 `svn add` |
+| 初始化忽略 | 一键设置 `svn:ignore`，排除 `.git/.idea/bin/obj/node_modules/dist` |
+| 认证 | 首次失败弹窗，Windows DPAPI 加密保存在本机 |
+| 安全 | 所有命令 `--non-interactive`，密码在日志中打码，绝不操作 `.git` |
+
+## 环境要求
+
+- Windows 10/11
+- .NET 10 桌面运行时（自包含发布则不需要）
+- TortoiseSVN（提供 `svn.exe`，冲突合并需要 `TortoiseMerge.exe`）
+
+## 构建与运行
+
+```powershell
+dotnet build svn_manager/svn_manager.slnx
+dotnet run --project svn_manager/src/SvnManager.App
+```
+
+## 测试
+
+```powershell
+dotnet test svn_manager/tests/SvnManager.Tests
+```
+
+测试包含真实 `svn` 集成用例（使用 `svnadmin create` + `file://` 临时仓库），覆盖中文文件名、批量 targets、提交/日志/状态往返。
+
+## 发布单文件 exe
+
+```powershell
+dotnet publish svn_manager/src/SvnManager.App/SvnManager.App.csproj `
+  -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+  -o svn_manager/dist
+```
+
+产物：`svn_manager/dist/SvnManager.App.exe`（默认数据目录 `%APPDATA%\SvnManager`）。
+
+## 首次使用
+
+1. 点击「+ 添加」，选择 SVN 工作副本根目录（包含 `.svn` 的目录）。
+2. 如服务器需要认证，弹窗输入账号密码（DPAPI 加密保存）。
+3. 选中仓库 → 「刷新」查看状态 → 勾选文件 → 填写说明 → 「提交选中文件」。
+4. 建议先执行一次「初始化忽略」，避免 `.git`、IDE 目录被 SVN 误纳入。
+
+## 与 IDEA / Git 混用的去冲突配置（重要）
+
+同一目录同时存在 `.git` 和 `.svn` 时，IDEA 会同时识别两套 VCS，这是历史冲突的根源。彻底解决：
+
+1. **IDEA 只保留 Git**：`Settings → Version Control → Directory Mappings` 删除 SVN 映射（或修改 `.idea/vcs.xml`，只保留 `<mapping directory="$PROJECT_DIR$" vcs="Git" />`）。
+2. **SVN 忽略 Git 产物**：在本工具点击「初始化忽略」，等效于在根目录执行
+   `svn propset svn:ignore -F ignore.txt .`（工具内置列表：`.git`、`.idea`、`.vscode`、`bin`、`obj`、`node_modules`、`dist`、`*.log`）。
+3. **Git 忽略 SVN 元数据**：在 git 仓库根 `.gitignore` 追加 `.svn/`。
+4. 之后所有 SVN 操作只在本工具中进行，IDEA 内只做 Git 操作。
+
+## 常见问题
+
+**工作副本被锁定（E155004）**
+→ 点击「清理」。仍失败时关闭 IDE 中占用文件的进程后重试。
+
+**认证反复失败**
+→ 检查账号是否对该仓库有权限；密码错误时删除 `%APPDATA%\SvnManager\credentials.dat` 后重新添加仓库。
+
+**中文文件名 / targets 编码**
+→ svn.exe 在 Windows 上按系统 ANSI 代码页读取 `--targets` 文件；工具已自动适配（少量文件直接命令行传参，大量文件用 ANSI 编码 targets 文件）。
+
+**日志为空**
+→ 工作副本根目录常停留在较低基线版本；工具已固定使用 `-r HEAD:1` 查询。
+
+## 目录结构
+
+```
+svn_manager/
+  src/SvnManager.App/
+    Models/      数据模型（仓库、状态、日志、错误）
+    Services/    SvnCli 进程封装、XML 解析、命令构建、配置/凭据存储、Tortoise 集成
+    ViewModels/  MVVM（CommunityToolkit.Mvvm）
+    Views/       主窗口与对话框
+  tests/SvnManager.Tests/
+    SvnCommandBuilderTests  参数构建
+    SvnXmlParserTests       XML 解析
+    SvnIntegrationTests     真实 svn 往返
+```
+
+## 设计约束
+
+- 只调用 `svn.exe` / `svnversion.exe` / `TortoiseMerge.exe` / `TortoiseProc.exe`，不实现 SVN 协议。
+- 读取一律使用 `--xml`，不解析本地化的人类可读输出。
+- 不自动 `svn add` 未勾选文件，不删除未勾选文件，所有破坏性操作二次确认。

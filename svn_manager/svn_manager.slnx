@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SvnManager.App/SvnManager.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SvnManager.Tests/SvnManager.Tests.csproj" />
+  </Folder>
+</Solution>
