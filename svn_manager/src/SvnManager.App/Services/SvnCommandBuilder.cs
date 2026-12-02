@@ -83,11 +83,12 @@ public static class SvnCommandBuilder
     public static List<string> Add(string targetsFile) =>
     [
         "add",
+        "--parents",
         "--targets",
         targetsFile,
     ];
 
-    public static List<string> Add(IEnumerable<string> targets) => ["add", .. targets];
+    public static List<string> Add(IEnumerable<string> targets) => ["add", "--parents", .. targets];
 
     public static List<string> Delete(string targetsFile) =>
     [

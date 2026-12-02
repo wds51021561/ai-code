@@ -55,6 +55,22 @@ public class SvnCommandBuilderTests
     }
 
     [Fact]
+    public void Add_UsesParentsWithTargetsFile()
+    {
+        var args = SvnCommandBuilder.Add("targets.txt");
+
+        Assert.Equal(["add", "--parents", "--targets", "targets.txt"], args);
+    }
+
+    [Fact]
+    public void Add_UsesParentsWithInlineTargets()
+    {
+        var args = SvnCommandBuilder.Add([@"D:\wc\a.txt"]);
+
+        Assert.Equal(["add", "--parents", @"D:\wc\a.txt"], args);
+    }
+
+    [Fact]
     public void Resolve_DefaultsToWorkingAccept()
     {
         var args = SvnCommandBuilder.Resolve(@"D:\wc\a.txt");

@@ -124,6 +124,42 @@ public sealed class SvnIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task Add_FileInsideUnversionedDirectory_AddsParentDirectories()
+    {
+        if (_service is null || _repository is null)
+        {
+            return;
+        }
+
+        var directory = Path.Combine(_workingCopyPath, "新目录", "子目录");
+        Directory.CreateDirectory(directory);
+        var file = Path.Combine(directory, "a.txt");
+        await File.WriteAllTextAsync(file, "a");
+
+        await _service.AddAsync(_repository, [file]);
+        var statuses = await _service.GetStatusAsync(_repository, checkRemote: false);
+
+        Assert.Contains(statuses, entry =>
+            entry.ItemStatus == SvnStatusKind.Added
+            && entry.RelativePath == Path.Combine("新目录", "子目录", "a.txt"));
+        Assert.Contains(statuses, entry =>
+            entry.ItemStatus == SvnStatusKind.Added
+            && entry.RelativePath == Path.Combine("新目录", "子目录"));
+        Assert.Contains(statuses, entry =>
+            entry.ItemStatus == SvnStatusKind.Added
+            && entry.RelativePath == "新目录");
+
+        var commitTargets = CommitTargetResolver.IncludeAddedParentDirectories(
+            [file],
+            statuses.Where(entry => Directory.Exists(entry.Path)).Select(entry => entry.Path),
+            _workingCopyPath);
+        Assert.Equal(3, commitTargets.Count);
+
+        var commit = await _service.CommitAsync(_repository, commitTargets, "新增嵌套目录文件");
+        Assert.True(commit.Success);
+    }
+
+    [Fact]
     public async Task Update_WithConflictingLocalChange_ReportsConflictAndCreatesConflictCopies()
     {
         if (_service is null || _repository is null || _svnExe is null || string.IsNullOrEmpty(_repositoryUrl))

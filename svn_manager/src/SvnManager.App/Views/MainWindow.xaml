@@ -101,6 +101,13 @@
             <Setter Property="HorizontalAlignment" Value="Center" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
+
+        <!-- 路径列：单行省略，颜色弱化，避免长路径撑开列宽。 -->
+        <Style x:Key="PathCellText" TargetType="TextBlock">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
     </Window.Resources>
 
     <DockPanel Background="{DynamicResource ApplicationBackgroundBrush}">
@@ -321,7 +328,18 @@
                                                             </DataGridTemplateColumn.CellTemplate>
                                                         </DataGridTemplateColumn>
                                                         <DataGridTextColumn Header="状态" Width="84" Binding="{Binding StatusText}" IsReadOnly="True" />
-                                                        <DataGridTextColumn Header="路径" Width="*" Binding="{Binding RelativePath}" IsReadOnly="True" />
+                                                        <DataGridTemplateColumn Header="文件名" Width="260">
+                                                            <DataGridTemplateColumn.CellTemplate>
+                                                                <DataTemplate>
+                                                                    <TextBlock Text="{Binding FileName}"
+                                                                               TextTrimming="CharacterEllipsis"
+                                                                               VerticalAlignment="Center"
+                                                                               ToolTip="{Binding FullPath}" />
+                                                                </DataTemplate>
+                                                            </DataGridTemplateColumn.CellTemplate>
+                                                        </DataGridTemplateColumn>
+                                                        <DataGridTextColumn Header="路径" Width="*" Binding="{Binding DirectoryPath}" IsReadOnly="True"
+                                                                            ElementStyle="{StaticResource PathCellText}" />
                                                         <DataGridTextColumn Header="修订" Width="72" Binding="{Binding RevisionText}" IsReadOnly="True" />
                                                     </DataGrid.Columns>
                                                 </DataGrid>
@@ -353,7 +371,18 @@
                                                             </DataGridTemplateColumn.CellTemplate>
                                                         </DataGridTemplateColumn>
                                                         <DataGridTextColumn Header="状态" Width="84" Binding="{Binding StatusText}" IsReadOnly="True" />
-                                                        <DataGridTextColumn Header="路径" Width="*" Binding="{Binding RelativePath}" IsReadOnly="True" />
+                                                        <DataGridTemplateColumn Header="文件名" Width="260">
+                                                            <DataGridTemplateColumn.CellTemplate>
+                                                                <DataTemplate>
+                                                                    <TextBlock Text="{Binding FileName}"
+                                                                               TextTrimming="CharacterEllipsis"
+                                                                               VerticalAlignment="Center"
+                                                                               ToolTip="{Binding FullPath}" />
+                                                                </DataTemplate>
+                                                            </DataGridTemplateColumn.CellTemplate>
+                                                        </DataGridTemplateColumn>
+                                                        <DataGridTextColumn Header="路径" Width="*" Binding="{Binding DirectoryPath}" IsReadOnly="True"
+                                                                            ElementStyle="{StaticResource PathCellText}" />
                                                         <DataGridTextColumn Header="修订" Width="72" Binding="{Binding RevisionText}" IsReadOnly="True" />
                                                     </DataGrid.Columns>
                                                 </DataGrid>

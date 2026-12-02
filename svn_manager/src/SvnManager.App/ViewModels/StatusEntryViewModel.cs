@@ -1,3 +1,4 @@
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using SvnManager.App.Models;
 
@@ -26,6 +27,12 @@ public partial class StatusEntryViewModel : ObservableObject
     public string FullPath => Model.Path;
 
     public string RelativePath => Model.RelativePath;
+
+    /// <summary>文件名（不含目录）。</summary>
+    public string FileName => Path.GetFileName(RelativePath);
+
+    /// <summary>文件所在目录（相对工作副本根目录，不含文件名）。</summary>
+    public string DirectoryPath => Path.GetDirectoryName(RelativePath) ?? string.Empty;
 
     public string StatusText => Model.StatusText;
 

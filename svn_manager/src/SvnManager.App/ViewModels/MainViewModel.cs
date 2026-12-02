@@ -511,16 +511,24 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        var targets = StatusView.Cast<StatusEntryViewModel>()
+        var selectedTargets = StatusView.Cast<StatusEntryViewModel>()
             .Where(entry => entry.IsSelected && entry.CanCommit)
             .Select(entry => entry.FullPath)
             .ToList();
 
-        if (targets.Count == 0)
+        if (selectedTargets.Count == 0)
         {
             _dialogs.ShowInfo("提交", "请先勾选要提交的文件（仅勾选当前可见项）。");
             return;
         }
+
+        var addedDirectories = StatusEntries
+            .Where(entry => entry.IsDirectory && entry.Kind == SvnStatusKind.Added)
+            .Select(entry => entry.FullPath);
+        var targets = CommitTargetResolver.IncludeAddedParentDirectories(
+            selectedTargets,
+            addedDirectories,
+            repository.WorkingCopyPath);
 
         var message = CommitMessage.Trim();
         if (message.Length == 0)
@@ -529,7 +537,7 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        if (!_dialogs.Confirm("提交确认", $"仓库：{repository.Name}\n文件数：{targets.Count}\n\n提交说明：\n{message}"))
+        if (!_dialogs.Confirm("提交确认", $"仓库：{repository.Name}\n文件数：{selectedTargets.Count}\n\n提交说明：\n{message}"))
         {
             return;
         }
@@ -994,11 +1002,16 @@ public partial class MainViewModel : ObservableObject
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             var gitIgnore = GitIgnoreMatcher.Load(repository.WorkingCopyPath);
+            var expanderIgnore = UseGitIgnoreFilter ? gitIgnore : GitIgnoreMatcher.Empty;
+            var displayStatuses = UnversionedStatusExpander.Expand(
+                statuses,
+                repository.WorkingCopyPath,
+                expanderIgnore);
 
             SelectedStatusEntry = null;
             ClearStatusTree();
             StatusEntries.Clear();
-            foreach (var status in statuses)
+            foreach (var status in displayStatuses)
             {
                 var isDirectory = Directory.Exists(status.Path);
                 var isIgnoredByGit = gitIgnore.HasRules
@@ -1015,7 +1028,7 @@ public partial class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(StatusFilterSummary));
             OnPropertyChanged(nameof(TrackedStatusHeader));
             OnPropertyChanged(nameof(UntrackedStatusHeader));
-            StatusMessage = $"{repository.Name} 已刷新：{statuses.Count} 项变更";
+            StatusMessage = $"{repository.Name} 已刷新：{displayStatuses.Count} 项变更";
         }
         finally
         {
