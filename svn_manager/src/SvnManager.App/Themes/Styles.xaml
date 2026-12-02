@@ -8,6 +8,7 @@
         否则会覆盖 Fluent 的窗口模板（背景 / 高对比度 / 标题栏行为）。
     -->
     <Style x:Key="AppWindow" TargetType="Window" BasedOn="{StaticResource {x:Type Window}}">
+        <Setter Property="Icon" Value="pack://application:,,,/SvnManager.App;component/Assets/app.ico" />
         <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="Background" Value="{DynamicResource ApplicationBackgroundBrush}" />
