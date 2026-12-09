@@ -41,6 +41,22 @@ public sealed class DialogService : IDialogService
         return Show(dialog) ? dialog.Result : null;
     }
 
+    public FilterRulesResult? ShowFilterRules(FilterRulesRequest request)
+    {
+        var dialog = new FilterRulesDialog(request);
+        return Show(dialog) ? dialog.Result : null;
+    }
+
+    public FilterRuleScope? ShowFilterRuleScope(
+        string title,
+        string message,
+        IReadOnlyList<string> patterns,
+        bool canAddToProject)
+    {
+        var dialog = new FilterRuleScopeDialog(title, message, patterns, canAddToProject);
+        return Show(dialog) ? dialog.Result : null;
+    }
+
     private static void ShowMessage(string title, string message, MessageBoxImage image)
     {
         if (Owner is null)

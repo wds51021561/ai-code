@@ -24,6 +24,8 @@ public sealed class AppPaths
 
     public string CommitHistoryFile => Path.Combine(Root, "commit-history.json");
 
+    public string FilterRulesFile => Path.Combine(Root, "filter-rules.json");
+
     public string TempDirectory => EnsureDirectory(Path.Combine(Root, "temp"));
 
     private static string EnsureDirectory(string path)

@@ -13,4 +13,7 @@ public sealed class RepoConfig
     public string? Group { get; set; }
 
     public string? Username { get; set; }
+
+    /// <summary>项目级过滤规则，存储在工具配置中，不写入工作副本。</summary>
+    public FilterRuleConfig Filter { get; set; } = new();
 }

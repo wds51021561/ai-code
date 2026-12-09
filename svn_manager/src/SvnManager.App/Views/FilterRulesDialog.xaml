@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window x:Class="SvnManager.App.Views.FilterRulesDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="过滤规则" Width="860" Height="760"
+        MinWidth="720" MinHeight="620"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
+        ShowInTaskbar="False"
+        Style="{StaticResource AppWindow}">
+    <Border Style="{StaticResource Card}" Margin="16" Padding="18">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                <TextBlock Text="过滤规则" FontSize="16" FontWeight="SemiBold" />
+                <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="规则语法与 .gitignore 一致：一行一条，# 开头为注释；*、?、**、[] 支持通配，/ 开头锚定工作副本根目录，/ 结尾表示目录。过滤规则命中后隐藏，排除规则命中后强制显示。" />
+            </StackPanel>
+
+            <TabControl Grid.Row="1">
+                <TabItem Header="全局规则">
+                    <Grid Margin="4,10,4,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Text="过滤规则（隐藏匹配项）" FontWeight="SemiBold"
+                                   Margin="0,0,0,4" />
+                        <TextBox Grid.Row="1" x:Name="GlobalFilterBox" MinHeight="140"
+                                 AcceptsReturn="True" TextWrapping="NoWrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Auto"
+                                 FontFamily="Consolas" Margin="0,0,0,12"
+                                 ToolTip="每行一条规则，语法与 .gitignore 相同；命中后从已追踪/未追踪列表隐藏" />
+
+                        <TextBlock Grid.Row="2" Text="排除规则（重新显示匹配项）" FontWeight="SemiBold"
+                                   Margin="0,0,0,4" />
+                        <TextBox Grid.Row="3" x:Name="GlobalExclusionBox" MinHeight="140"
+                                 AcceptsReturn="True" TextWrapping="NoWrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Auto"
+                                 FontFamily="Consolas"
+                                 ToolTip="每行一条规则；命中后强制显示，优先于所有过滤规则和 .gitignore，可穿透被忽略的目录" />
+                    </Grid>
+                </TabItem>
+
+                <TabItem x:Name="ProjectTab" Header="项目规则">
+                    <Grid Margin="4,10,4,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="110" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Text="项目过滤规则（隐藏匹配项）" FontWeight="SemiBold"
+                                   Margin="0,0,0,4" />
+                        <TextBox Grid.Row="1" x:Name="ProjectFilterBox" MinHeight="110"
+                                 AcceptsReturn="True" TextWrapping="NoWrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Auto"
+                                 FontFamily="Consolas" Margin="0,0,0,12"
+                                 ToolTip="仅对当前仓库生效；在全局过滤规则之后、.gitignore 之前合并" />
+
+                        <TextBlock Grid.Row="2" Text="项目排除规则（重新显示匹配项）" FontWeight="SemiBold"
+                                   Margin="0,0,0,4" />
+                        <TextBox Grid.Row="3" x:Name="ProjectExclusionBox" MinHeight="110"
+                                 AcceptsReturn="True" TextWrapping="NoWrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Auto"
+                                 FontFamily="Consolas" Margin="0,0,0,12"
+                                 ToolTip="仅对当前仓库生效；优先级最高，可重新显示被 .gitignore 忽略的文件" />
+
+                        <TextBlock Grid.Row="4" Text="项目根目录 .gitignore（只读，合并时位于项目过滤规则之后）"
+                                   FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <TextBox Grid.Row="5" x:Name="GitIgnorePreviewBox" IsReadOnly="True"
+                                 AcceptsReturn="True" TextWrapping="NoWrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Auto"
+                                 FontFamily="Consolas"
+                                 Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                                 ToolTip="只读预览，不会修改该文件" />
+                    </Grid>
+                </TabItem>
+            </TabControl>
+
+            <TextBlock Grid.Row="2" Style="{StaticResource MutedText}" TextWrapping="Wrap"
+                       Margin="0,10,0,12"
+                       Text="合并顺序：全局过滤规则 → 项目过滤规则 → 项目根目录 .gitignore → 全局排除规则 → 项目排除规则。保存后立即刷新当前仓库，不会修改 .gitignore 或 SVN 属性。" />
+
+            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="取消" Width="90" Click="OnCancel" />
+                <Button Content="保存" Width="90" Click="OnOk" Style="{StaticResource PrimaryButton}" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

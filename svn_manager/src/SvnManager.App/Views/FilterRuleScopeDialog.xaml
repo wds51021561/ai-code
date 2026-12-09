@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window x:Class="SvnManager.App.Views.FilterRuleScopeDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="加入过滤规则" Width="600" Height="460"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Style="{StaticResource AppWindow}">
+    <Border Style="{StaticResource Card}" Margin="16" Padding="18">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0" x:Name="MessageText" TextWrapping="Wrap" />
+
+            <TextBlock Grid.Row="1" Text="将加入以下过滤规则：" FontWeight="SemiBold"
+                       Margin="0,12,0,4" />
+            <TextBox Grid.Row="2" x:Name="PatternBox" IsReadOnly="True"
+                     AcceptsReturn="True" TextWrapping="NoWrap"
+                     VerticalScrollBarVisibility="Auto"
+                     HorizontalScrollBarVisibility="Auto"
+                     FontFamily="Consolas" />
+
+            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right"
+                        Margin="0,12,0,0">
+                <Button Content="取消" Width="80" Click="OnCancel" />
+                <Button x:Name="ProjectButton" Content="加入项目规则" MinWidth="120"
+                        Margin="8,0,0,0" Click="OnProject" />
+                <Button x:Name="GlobalButton" Content="加入全局规则" MinWidth="120"
+                        Margin="8,0,0,0" Click="OnGlobal" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

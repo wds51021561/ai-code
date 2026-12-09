@@ -26,7 +26,7 @@ public sealed class UnversionedStatusExpanderTests : IDisposable
         var result = UnversionedStatusExpander.Expand(
             [Unversioned(directory, "src/rpa")],
             _root,
-            GitIgnoreMatcher.Empty);
+            FilterRuleMatcher.Empty);
 
         Assert.Equal(2, result.Count);
         Assert.All(result, entry =>
@@ -57,7 +57,7 @@ public sealed class UnversionedStatusExpanderTests : IDisposable
         var result = UnversionedStatusExpander.Expand(
             [Unversioned(rpa, "src/rpa"), Unversioned(target, "target")],
             _root,
-            GitIgnoreMatcher.Load(_root));
+            CreateGitIgnoreMatcher());
 
         var only = Assert.Single(result);
         Assert.Equal(Path.Combine("src", "rpa", "A.java"), only.RelativePath);
@@ -74,9 +74,32 @@ public sealed class UnversionedStatusExpanderTests : IDisposable
         var result = UnversionedStatusExpander.Expand(
             [Unversioned(directory, "generated")],
             _root,
-            GitIgnoreMatcher.Load(_root));
+            CreateGitIgnoreMatcher());
 
         Assert.Empty(result);
+    }
+
+    [Fact]
+    public void Expand_ExclusionRuleReincludesFileInsideGitIgnoredDirectory()
+    {
+        File.WriteAllLines(Path.Combine(_root, ".gitignore"), ["generated/"]);
+        var generated = Path.Combine(_root, "generated");
+        Directory.CreateDirectory(generated);
+        File.WriteAllText(Path.Combine(generated, "keep.cs"), string.Empty);
+        File.WriteAllText(Path.Combine(generated, "drop.cs"), string.Empty);
+
+        var matcher = FilterRuleMatcher.Create(
+            _root,
+            new FilterRuleConfig(),
+            new FilterRuleConfig { ExclusionRules = ["generated/keep.cs"] });
+
+        var result = UnversionedStatusExpander.Expand(
+            [Unversioned(generated, "generated")],
+            _root,
+            matcher);
+
+        var only = Assert.Single(result);
+        Assert.Equal(Path.Combine("generated", "keep.cs"), only.RelativePath);
     }
 
     [Fact]
@@ -91,10 +114,13 @@ public sealed class UnversionedStatusExpanderTests : IDisposable
             ItemStatus = SvnStatusKind.Modified,
         };
 
-        var result = UnversionedStatusExpander.Expand([status], _root, GitIgnoreMatcher.Empty);
+        var result = UnversionedStatusExpander.Expand([status], _root, FilterRuleMatcher.Empty);
 
         Assert.Same(status, Assert.Single(result));
     }
+
+    private FilterRuleMatcher CreateGitIgnoreMatcher() =>
+        FilterRuleMatcher.Create(_root, new FilterRuleConfig(), new FilterRuleConfig());
 
     private static SvnStatusEntry Unversioned(string path, string relativePath) => new()
     {

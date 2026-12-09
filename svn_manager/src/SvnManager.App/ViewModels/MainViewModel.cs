@@ -18,11 +18,14 @@ public partial class MainViewModel : ObservableObject
 
     private readonly RepoStore _repoStore;
     private readonly SettingsStore _settingsStore;
+    private readonly FilterRuleStore _filterRuleStore;
     private readonly CredentialStore _credentialStore;
     private readonly SvnRepositoryService _svn;
     private readonly TortoiseIntegration _tortoise;
     private readonly AppPaths _paths;
     private readonly IDialogService _dialogs;
+
+    private FilterRuleConfig _globalFilterRules = new();
 
     private readonly Queue<string> _outputLines = new();
     private readonly DispatcherTimer _autoRefreshTimer;
@@ -32,6 +35,7 @@ public partial class MainViewModel : ObservableObject
     public MainViewModel(
         RepoStore repoStore,
         SettingsStore settingsStore,
+        FilterRuleStore filterRuleStore,
         CredentialStore credentialStore,
         SvnRepositoryService svn,
         TortoiseIntegration tortoise,
@@ -40,11 +44,14 @@ public partial class MainViewModel : ObservableObject
     {
         _repoStore = repoStore;
         _settingsStore = settingsStore;
+        _filterRuleStore = filterRuleStore;
         _credentialStore = credentialStore;
         _svn = svn;
         _tortoise = tortoise;
         _paths = paths;
         _dialogs = dialogs;
+
+        _globalFilterRules = _filterRuleStore.Load();
 
         StatusView = CollectionViewSource.GetDefaultView(StatusEntries);
         StatusView.Filter = IsVisibleStatusEntry;
@@ -163,7 +170,7 @@ public partial class MainViewModel : ObservableObject
     private string _statusExtensionFilter = string.Empty;
 
     [ObservableProperty]
-    private bool _useGitIgnoreFilter = true;
+    private bool _useFilterRules = true;
 
     [ObservableProperty]
     private bool _isOutputVisible;
@@ -182,7 +189,7 @@ public partial class MainViewModel : ObservableObject
     public bool IsStatusFilterActive =>
         !string.IsNullOrWhiteSpace(StatusKeyword)
         || !string.IsNullOrWhiteSpace(StatusExtensionFilter)
-        || (UseGitIgnoreFilter && StatusEntries.Any(entry => entry.IsIgnoredByGit));
+        || (UseFilterRules && StatusEntries.Any(entry => entry.IsFilteredByRules));
 
     public string StatusFilterSummary
     {
@@ -192,15 +199,15 @@ public partial class MainViewModel : ObservableObject
                 .Where(entry => !entry.IsDirectory && !StatusFilter.IsGitIgnoreFile(entry.RelativePath))
                 .ToList();
             var total = files.Count;
-            var ignored = UseGitIgnoreFilter ? files.Count(entry => entry.IsIgnoredByGit) : 0;
+            var filtered = UseFilterRules ? files.Count(entry => entry.IsFilteredByRules) : 0;
             if (!IsStatusFilterActive)
             {
                 return $"共 {total} 项";
             }
 
             var visible = StatusView.Cast<StatusEntryViewModel>().Count();
-            return ignored > 0
-                ? $"显示 {visible} / {total} 项 · .gitignore 隐藏 {ignored} 项"
+            return filtered > 0
+                ? $"显示 {visible} / {total} 项 · 过滤规则隐藏 {filtered} 项"
                 : $"显示 {visible} / {total} 项";
         }
     }
@@ -257,7 +264,7 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnStatusExtensionFilterChanged(string value) => ApplyStatusFilter();
 
-    partial void OnUseGitIgnoreFilterChanged(bool value) => ApplyStatusFilter();
+    partial void OnUseFilterRulesChanged(bool value) => ApplyStatusFilter();
 
     partial void OnIsStatusTreeViewChanged(bool value)
     {
@@ -610,54 +617,71 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task AddToGitIgnoreAsync()
+    private async Task AddToFilterRulesAsync()
     {
         var repository = SelectedRepository;
-        if (repository is null)
-        {
-            return;
-        }
-
         var selected = StatusView.Cast<StatusEntryViewModel>()
             .Where(entry => entry.IsSelected)
             .ToList();
 
         if (selected.Count == 0)
         {
-            _dialogs.ShowInfo("加入 .gitignore", "请先勾选要加入 .gitignore 的文件或目录（仅勾选当前可见项）。");
+            _dialogs.ShowInfo("加入过滤规则", "请先勾选要加入过滤规则的文件（仅勾选当前可见项）。");
             return;
         }
 
         var patterns = selected
-            .Select(entry => GitIgnoreFile.BuildPattern(entry.RelativePath, Directory.Exists(entry.FullPath)))
+            .Select(entry => FilterRulePattern.BuildPattern(entry.RelativePath, Directory.Exists(entry.FullPath)))
             .Where(pattern => pattern.Length > 0)
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
         if (patterns.Count == 0)
         {
-            _dialogs.ShowInfo("加入 .gitignore", "勾选项没有可写入 .gitignore 的相对路径。");
+            _dialogs.ShowInfo("加入过滤规则", "勾选项没有可写入过滤规则的相对路径。");
             return;
         }
 
-        var gitIgnorePath = GitIgnoreFile.GetPath(repository.WorkingCopyPath);
-        if (!_dialogs.Confirm(
-                "加入 .gitignore",
-                $"将 {patterns.Count} 条规则写入：\n{gitIgnorePath}\n\n写入并刷新后，匹配项会从状态列表隐藏。是否继续？"))
+        var scope = _dialogs.ShowFilterRuleScope(
+            "加入过滤规则",
+            $"已勾选 {selected.Count} 项，将生成 {patterns.Count} 条过滤规则。加入后匹配项会从“已追踪 / 未追踪”列表隐藏；若同一路径还命中排除规则，则仍会显示。\n\n"
+            + (repository is null ? "当前未选择仓库，只能加入全局规则。" : $"当前项目：{repository.Name}")
+            + "\n请选择加入位置：",
+            patterns,
+            repository is not null);
+
+        if (scope is null)
         {
             return;
         }
 
-        await RunAsync(repository, "加入 .gitignore", async token =>
-        {
-            var added = GitIgnoreFile.AddPatterns(repository.WorkingCopyPath, patterns);
-            AppendOutput(added > 0
-                ? $"已向 .gitignore 追加 {added} 条规则：{gitIgnorePath}"
-                : $".gitignore 已包含所选规则，无需追加：{gitIgnorePath}");
+        var targetName = scope == FilterRuleScope.Global ? "全局" : "项目";
+        var added = 0;
 
-            UseGitIgnoreFilter = true;
-            await RefreshStatusAsync(repository, false, updateStatusList: true, token);
-        });
+        if (scope == FilterRuleScope.Global)
+        {
+            added = _globalFilterRules.AddFilterRules(patterns);
+            _filterRuleStore.Save(_globalFilterRules);
+        }
+        else
+        {
+            if (repository is null)
+            {
+                _dialogs.ShowInfo("加入过滤规则", "请先在左侧选择一个仓库，再添加到项目规则。");
+                return;
+            }
+
+            var projectRules = repository.Config.Filter ?? new FilterRuleConfig();
+            added = projectRules.AddFilterRules(patterns);
+            repository.Config.Filter = projectRules;
+            PersistRepositories();
+        }
+
+        UseFilterRules = true;
+        await RefreshSelectedAsync();
+        AppendOutput(added > 0
+            ? $"已向{targetName}过滤规则添加 {added} 条规则：{string.Join("，", patterns)}"
+            : $"所选规则已存在于{targetName}过滤规则中，无需追加。");
     }
 
     [RelayCommand]
@@ -867,6 +891,36 @@ public partial class MainViewModel : ObservableObject
         StatusExtensionFilter = string.Empty;
     }
 
+    [RelayCommand]
+    private async Task EditFilterRulesAsync()
+    {
+        var repository = SelectedRepository;
+        var projectRules = repository?.Config.Filter ?? new FilterRuleConfig();
+        var result = _dialogs.ShowFilterRules(new FilterRulesRequest(
+            repository?.Name,
+            repository?.WorkingCopyPath,
+            _globalFilterRules.Clone(),
+            projectRules.Clone()));
+
+        if (result is null)
+        {
+            return;
+        }
+
+        _globalFilterRules = result.GlobalRules;
+        _filterRuleStore.Save(_globalFilterRules);
+
+        if (repository is not null)
+        {
+            repository.Config.Filter = result.ProjectRules;
+            PersistRepositories();
+        }
+
+        UseFilterRules = true;
+        await RefreshSelectedAsync();
+        AppendOutput("过滤规则已保存并应用。");
+    }
+
     private void ApplyStatusFilter()
     {
         StatusView.Refresh();
@@ -889,7 +943,7 @@ public partial class MainViewModel : ObservableObject
         && !entry.IsDirectory
         && !StatusFilter.IsGitIgnoreFile(entry.RelativePath)
         && StatusFilter.Matches(entry.RelativePath, StatusKeyword, StatusExtensionFilter)
-        && (!UseGitIgnoreFilter || !entry.IsIgnoredByGit);
+        && (!UseFilterRules || !entry.IsFilteredByRules);
 
     private void ClearStatusTree()
     {
@@ -1001,12 +1055,16 @@ public partial class MainViewModel : ObservableObject
                 .Select(entry => entry.FullPath)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-            var gitIgnore = GitIgnoreMatcher.Load(repository.WorkingCopyPath);
-            var expanderIgnore = UseGitIgnoreFilter ? gitIgnore : GitIgnoreMatcher.Empty;
+            var filter = UseFilterRules
+                ? FilterRuleMatcher.Create(
+                    repository.WorkingCopyPath,
+                    _globalFilterRules,
+                    repository.Config.Filter ?? new FilterRuleConfig())
+                : FilterRuleMatcher.Empty;
             var displayStatuses = UnversionedStatusExpander.Expand(
                 statuses,
                 repository.WorkingCopyPath,
-                expanderIgnore);
+                filter);
 
             SelectedStatusEntry = null;
             ClearStatusTree();
@@ -1014,10 +1072,10 @@ public partial class MainViewModel : ObservableObject
             foreach (var status in displayStatuses)
             {
                 var isDirectory = Directory.Exists(status.Path);
-                var isIgnoredByGit = gitIgnore.HasRules
-                    && gitIgnore.IsIgnored(status.RelativePath, isDirectory);
+                var isFilteredByRules = filter.HasRules
+                    && filter.IsIgnored(status.RelativePath, isDirectory);
 
-                StatusEntries.Add(new StatusEntryViewModel(status, isIgnoredByGit, isDirectory)
+                StatusEntries.Add(new StatusEntryViewModel(status, isFilteredByRules, isDirectory)
                 {
                     IsSelected = previousSelection.Contains(status.Path),
                 });

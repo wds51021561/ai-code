@@ -21,7 +21,7 @@ public static class UnversionedStatusExpander
     public static IReadOnlyList<SvnStatusEntry> Expand(
         IEnumerable<SvnStatusEntry> statuses,
         string workingCopyRoot,
-        GitIgnoreMatcher gitIgnore)
+        FilterRuleMatcher filter)
     {
         var result = new List<SvnStatusEntry>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -38,12 +38,13 @@ public static class UnversionedStatusExpander
                 continue;
             }
 
-            if (IsIgnored(gitIgnore, workingCopyRoot, status.Path, isDirectory: true))
+            var rootIgnored = IsIgnored(filter, workingCopyRoot, status.Path, isDirectory: true);
+            if (rootIgnored && !filter.MayContainExcluded(Path.GetRelativePath(workingCopyRoot, status.Path)))
             {
                 continue;
             }
 
-            foreach (var file in EnumerateFiles(status.Path, workingCopyRoot, gitIgnore))
+            foreach (var file in EnumerateFiles(status.Path, workingCopyRoot, filter, rootIgnored))
             {
                 if (!seen.Add(file))
                 {
@@ -68,7 +69,8 @@ public static class UnversionedStatusExpander
     private static IEnumerable<string> EnumerateFiles(
         string directory,
         string workingCopyRoot,
-        GitIgnoreMatcher gitIgnore)
+        FilterRuleMatcher filter,
+        bool insideIgnoredDirectory)
     {
         string[] files;
         try
@@ -82,6 +84,13 @@ public static class UnversionedStatusExpander
 
         foreach (var file in files)
         {
+            // 已进入被忽略目录时，只保留被排除规则重新包含的文件，避免把整棵目录加入状态列表。
+            if (insideIgnoredDirectory
+                && IsIgnored(filter, workingCopyRoot, file, isDirectory: false))
+            {
+                continue;
+            }
+
             yield return file;
         }
 
@@ -102,7 +111,9 @@ public static class UnversionedStatusExpander
                 continue;
             }
 
-            if (IsIgnored(gitIgnore, workingCopyRoot, child, isDirectory: true))
+            var childIgnored = IsIgnored(filter, workingCopyRoot, child, isDirectory: true);
+            if (childIgnored
+                && !filter.MayContainExcluded(Path.GetRelativePath(workingCopyRoot, child)))
             {
                 continue;
             }
@@ -123,7 +134,11 @@ public static class UnversionedStatusExpander
                 continue;
             }
 
-            foreach (var file in EnumerateFiles(child, workingCopyRoot, gitIgnore))
+            foreach (var file in EnumerateFiles(
+                         child,
+                         workingCopyRoot,
+                         filter,
+                         insideIgnoredDirectory || childIgnored))
             {
                 yield return file;
             }
@@ -131,18 +146,18 @@ public static class UnversionedStatusExpander
     }
 
     private static bool IsIgnored(
-        GitIgnoreMatcher gitIgnore,
+        FilterRuleMatcher filter,
         string workingCopyRoot,
         string path,
         bool isDirectory)
     {
-        if (!gitIgnore.HasRules)
+        if (!filter.HasRules)
         {
             return false;
         }
 
         var relativePath = Path.GetRelativePath(workingCopyRoot, path);
         return !relativePath.StartsWith("..", StringComparison.Ordinal)
-            && gitIgnore.IsIgnored(relativePath, isDirectory);
+            && filter.IsIgnored(relativePath, isDirectory);
     }
 }

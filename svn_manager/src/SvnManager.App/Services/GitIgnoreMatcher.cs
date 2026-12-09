@@ -21,20 +21,24 @@ public sealed class GitIgnoreMatcher
 
     public bool HasRules => _rules.Count > 0;
 
-    public static GitIgnoreMatcher Load(string workingCopyRoot)
+    public static GitIgnoreMatcher Load(string workingCopyRoot) =>
+        Parse(ReadLines(workingCopyRoot));
+
+    /// <summary>读取工作副本根目录 .gitignore 的原始行，供组合规则集追加使用。</summary>
+    public static IReadOnlyList<string> ReadLines(string workingCopyRoot)
     {
         try
         {
             var path = Path.Combine(workingCopyRoot, ".gitignore");
-            return File.Exists(path) ? Parse(File.ReadAllLines(path)) : Empty;
+            return File.Exists(path) ? File.ReadAllLines(path) : [];
         }
         catch (IOException)
         {
-            return Empty;
+            return [];
         }
         catch (UnauthorizedAccessException)
         {
-            return Empty;
+            return [];
         }
     }
 

@@ -283,14 +283,19 @@
                                         <TextBox Grid.Row="0" Grid.Column="3"
                                                  Text="{Binding StatusExtensionFilter, UpdateSourceTrigger=PropertyChanged}"
                                                  ToolTip="按扩展名过滤，多个用逗号、分号或空格分隔，例如：cs xaml 或 *.cs;*.xaml；输入 noext 匹配无扩展名文件；留空不过滤" />
-                                        <Button Grid.Row="0" Grid.Column="4" Content="清除" Padding="9,2"
-                                                Margin="6,0,0,0"
-                                                Command="{Binding ClearStatusFilterCommand}"
-                                                ToolTip="清除关键字与扩展名过滤" />
+                                        <StackPanel Grid.Row="0" Grid.Column="4" Orientation="Horizontal"
+                                                    Margin="6,0,0,0">
+                                            <Button Content="规则…" Padding="9,2"
+                                                    Command="{Binding EditFilterRulesCommand}"
+                                                    ToolTip="编辑全局与当前项目的过滤规则、排除规则" />
+                                            <Button Content="清除" Padding="9,2" Margin="6,0,0,0"
+                                                    Command="{Binding ClearStatusFilterCommand}"
+                                                    ToolTip="清除关键字与扩展名过滤" />
+                                        </StackPanel>
                                         <CheckBox Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
-                                                  Content="按 .gitignore 过滤" Margin="2,6,0,0"
-                                                  IsChecked="{Binding UseGitIgnoreFilter}"
-                                                  ToolTip="读取当前仓库根目录的 .gitignore，隐藏匹配的文件；仅影响界面显示，不修改 SVN 属性" />
+                                                  Content="按过滤规则" Margin="2,6,0,0"
+                                                  IsChecked="{Binding UseFilterRules}"
+                                                  ToolTip="合并全局规则、项目规则和 .gitignore，并按排除规则重新显示；关闭后显示全部文件" />
                                         <TextBlock Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3"
                                                    Text="{Binding StatusFilterSummary}" Style="{StaticResource MutedText}"
                                                    HorizontalAlignment="Right" VerticalAlignment="Center"
@@ -547,8 +552,8 @@
                                         ToolTip="解决工作副本锁定" />
                                 <Button Content="还原…" Command="{Binding RevertSelectedCommand}"
                                         Style="{StaticResource DangerButton}" />
-                                <Button Content="加入 .gitignore" Command="{Binding AddToGitIgnoreCommand}"
-                                        ToolTip="将勾选的文件/目录路径批量追加到仓库根目录 .gitignore" />
+                                <Button Content="加入过滤规则" Command="{Binding AddToFilterRulesCommand}"
+                                        ToolTip="将勾选的文件/目录加入全局或当前项目的过滤规则" />
                                 <Button Content="打开目录" Command="{Binding OpenFolderCommand}" />
                                 <Button Content="设置…" Command="{Binding OpenSettingsCommand}" />
                                 <Button Content="取消" Command="{Binding CancelOperationCommand}"

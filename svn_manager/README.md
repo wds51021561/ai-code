@@ -12,7 +12,8 @@
 | 视图切换 | 文件状态支持列表视图与文件树视图；列表分为「已追踪文件 / 未追踪文件」两块，树视图分为两个对应根节点；单链目录自动压缩为一行，目录三态勾选，勾选目录即勾选其下全部文件 |
 | 框选批量勾选 | 列表中拖动框选多行后，点击任一已框选行的勾选框即可批量勾选/取消这些文件 |
 | 双击比较差异 | 在文件列表或文件树中双击文件，调用 TortoiseSVN 打开该文件的差异比较；未纳入版本控制的文件会提示无法比较 |
-| .gitignore 过滤 | 自动读取仓库根目录下的 `.gitignore` 并隐藏匹配文件（默认开启，可在过滤栏关闭） |
+| .gitignore 过滤 | 自动读取仓库根目录下的 `.gitignore`，与全局/项目规则合并后隐藏匹配文件；由过滤栏总开关控制 |
+| 自定义过滤规则 | 全局 / 项目两级过滤规则 + 排除规则，语法与 `.gitignore` 一致；合并顺序：全局 → 项目 → `.gitignore` → 全局排除 → 项目排除；排除规则可重新显示被忽略目录下的文件 |
 | 更新 | `svn update --accept postpone`，冲突不中断批量更新 |
 | 提交 | 逐文件勾选、提交说明历史/模板、`-r HEAD:1` 日志 |
 | 清理 | `svn cleanup`，解决 working copy locked |
@@ -20,7 +21,6 @@
 | 冲突处理 | 冲突汇总，一键调起 TortoiseMerge 三方合并，完成后 `svn resolve --accept working` |
 | 提交日志 | 列表 + 变更路径，双击查看版本差异（TortoiseProc） |
 | 纳入版本控制 | 对勾选的未纳入文件批量执行 `svn add` |
-| 写入 .gitignore | 勾选文件/目录后，把相对路径批量追加到仓库根目录 `.gitignore`，并自动刷新过滤结果 |
 | 认证 | 首次失败弹窗，Windows DPAPI 加密保存在本机 |
 | 安全 | 所有命令 `--non-interactive`，密码在日志中打码，绝不操作 `.git` |
 | 界面 | .NET 10 内置 Fluent 主题（浅色 / 夜间深色可切换）+ 卡片式布局；不引入第三方 UI 库，状态列表/文件树保持虚拟化 |
@@ -64,6 +64,29 @@ dotnet publish svn_manager/src/SvnManager.App/SvnManager.App.csproj `
 2. 如服务器需要认证，弹窗输入账号密码（DPAPI 加密保存）。
 3. 选中仓库 → 「刷新」查看状态 → 勾选文件 → 填写说明 → 「提交选中文件」。
 
+## 过滤规则
+
+状态过滤栏中的「规则…」打开独立对话框，分为全局规则和当前项目规则，每一级都包含两个编辑区：
+
+- **过滤规则**：命中后从「已追踪文件 / 未追踪文件」列表隐藏。
+- **排除规则**：命中后强制显示，优先级最高，可重新显示被 `.gitignore` 或被过滤规则隐藏的文件，包括被忽略目录下的文件。
+
+也可以勾选状态列表中的文件，点击底部「加入过滤规则」，弹窗选择加入全局规则或当前项目规则；工具会自动生成锚定到工作副本根目录的规则并立即刷新。
+
+规则语法与 `.gitignore` 一致：一行一条，`#` 开头为注释，支持 `*`、`?`、`**`、`[]`、`/` 锚定和目录规则。合并顺序固定为：
+
+```
+全局过滤规则 → 项目过滤规则 → 项目根目录 .gitignore → 全局排除规则 → 项目排除规则
+```
+
+存储位置：
+
+- 全局规则：`%APPDATA%\SvnManager\filter-rules.json`
+- 项目规则：`%APPDATA%\SvnManager\repositories.json` 中对应仓库的 `filter` 节点
+- `.gitignore`：只读取工作副本根目录，不修改
+
+过滤只影响界面显示；提交、还原、删除等操作仍只作用于当前可见且已勾选的项。
+
 ## 与 IDEA / Git 混用的去冲突配置（重要）
 
 同一目录同时存在 `.git` 和 `.svn` 时，IDEA 会同时识别两套 VCS，这是历史冲突的根源。彻底解决：
@@ -102,7 +125,8 @@ svn_manager/
     StatusFilterTests       软件级过滤
     StatusTreeNodeViewModelTests  文件树分组与勾选联动
     GitIgnoreMatcherTests   .gitignore 规则匹配
-    GitIgnoreFileTests      .gitignore 规则写入
+    FilterRuleMatcherTests  全局/项目规则合并、排除规则优先级
+    FilterRulePatternTests  从勾选项生成过滤规则
     SvnIntegrationTests     真实 svn 往返
 ```
 

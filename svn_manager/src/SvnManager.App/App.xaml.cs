@@ -17,6 +17,7 @@ public partial class App : Application
         var paths = new AppPaths();
         var settingsStore = new SettingsStore(paths);
         var repositoryStore = new RepoStore(paths);
+        var filterRuleStore = new FilterRuleStore(paths);
         var credentialStore = new CredentialStore(paths);
 
         var cli = new SvnCli();
@@ -28,6 +29,7 @@ public partial class App : Application
         var viewModel = new MainViewModel(
             repositoryStore,
             settingsStore,
+            filterRuleStore,
             credentialStore,
             svn,
             tortoise,
