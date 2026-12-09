@@ -33,3 +33,5 @@ obj/
 .vscode/
 Thumbs.db
 Desktop.ini
+
+.openidea
